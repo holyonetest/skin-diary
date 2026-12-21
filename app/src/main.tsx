@@ -1,0 +1,217 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  House,
+  CalendarDays,
+  ShoppingBag,
+  ChartNoAxesColumn,
+  Settings as Gear,
+  Bell,
+  Flower2,
+} from 'lucide-react'
+import { clock, display, eveningInfo, local, type Diary, type Period } from './model'
+import { read, save } from './storage'
+import { Context, PeriodSwitch, type Commit } from './ui'
+import { Calendar, Routine } from './Routine'
+import { Settings } from './Settings'
+import { Catalog } from './Catalog'
+import { Progress } from './Trends'
+import './styles.css'
+import './bloom.css'
+const tabs = ['Сегодня', 'Календарь', 'Косметичка', 'Прогресс']
+const icons = [House, CalendarDays, ShoppingBag, ChartNoAxesColumn]
+function App() {
+  const [d, set] = useState<Diary>(),
+    [error, fail] = useState(''),
+    [now, tick] = useState(new Date()),
+    [tab, go] = useState(0),
+    [calendarDate, selectDate] = useState<string>(),
+    [manual, switchTo] = useState<Period>(),
+    [panel, show] = useState(''),
+    [hidden, dismiss] = useState(''),
+    [offline, notice] = useState(false)
+  const pending = useRef(false),
+    current = useRef<Diary>(undefined)
+  useEffect(() => {
+    read()
+      .then((data) => {
+        current.current = data
+        set(data)
+      })
+      .catch(() =>
+        fail('Не удалось открыть хранилище. Проверь свободное место и доступ к данным сайтов.'),
+      )
+    const update = () => {
+      if (!document.querySelector('dialog[open]')) tick(new Date())
+    }
+    const timer = setInterval(update, 15000)
+    document.addEventListener('visibilitychange', update)
+    if (import.meta.env.PROD) {
+      if ('serviceWorker' in navigator)
+        navigator.serviceWorker
+          .register(import.meta.env.BASE_URL+'sw.js')
+          .then(() => navigator.serviceWorker.ready)
+          .catch(() => notice(true))
+      else notice(true)
+    }
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
+  const today = local(now),
+    auto: Period = clock(now) >= (d?.evening ?? '18:00') ? 1 : 0,
+    period = manual ?? auto
+  useEffect(() => switchTo(undefined), [today, auto])
+  const commit: Commit = async (fn, media) => {
+    if (!current.current) return false
+    if (pending.current) {
+      fail('Ещё сохраняем предыдущую запись. Повтори действие через секунду.')
+      return false
+    }
+    pending.current = true
+    try {
+      const next = structuredClone(current.current)
+      fn(next)
+      fail('')
+      await save(next, media)
+      set(next)
+      current.current = next
+      return true
+    } catch (e) {
+      fail(
+        e instanceof Error && e.message === 'stale'
+          ? 'Дневник изменён в другом окне. Обнови страницу.'
+          : 'Не удалось сохранить. Проверь введённые значения и свободное место. Предыдущие данные сохранены.',
+      )
+      return false
+    } finally {
+      pending.current = false
+    }
+  }
+  const loaded = !!d
+  useEffect(() => {
+    const nav = document.querySelector('nav')
+    if (!nav) return
+    const size = new ResizeObserver(() =>
+      document.documentElement.style.setProperty('--nav-height', nav.offsetHeight + 'px'),
+    )
+    size.observe(nav)
+    return () => size.disconnect()
+  }, [loaded])
+  if (!d)
+    return (
+      <main>
+        <p role="status">{error || 'Открываем дневник…'}</p>
+        {error && (
+          <button className="soft" onClick={() => location.reload()}>
+            Повторить
+          </button>
+        )}
+      </main>
+    )
+  const settings = (backup = false) => show(backup ? 'backup' : 'settings')
+  const reminder =
+    d.reminder &&
+    clock(now) >= d.reminder &&
+    !d.pause &&
+    hidden !== today &&
+    !['full', 'short', 'skipped'].includes(eveningInfo(d, today).status ?? '')
+  const openDay = (date: string) => {
+    selectDate(date)
+    show('')
+    go(1)
+    window.scrollTo(0, 0)
+  }
+  return (
+    <Context.Provider value={{ d, commit, today, settings, error, openDay }}>
+      <main key={tab} className={'stack page page-' + tab + ' ' + (!tab && period ? 'dusk' : '')}>
+        <header className="cover">
+          <div className="art" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
+          <div className="flex items-center justify-between">
+            <div className="signature">
+              <Flower2 size={20} aria-hidden="true" />
+              <span>{tab ? 'Дневник ухода' : 'Сегодня'}</span>
+            </div>
+            <button className="gear" aria-label="Настройки" onClick={() => settings()}>
+              <Gear />
+            </button>
+          </div>
+          <div className="hello">
+            <h1 key={period}>
+              {tab ? (
+                tabs[tab]
+              ) : (
+                <>
+                  {period ? 'Добрый вечер' : 'Доброе утро'}
+                  {d.name ? ', ' + d.name : ''}!
+                </>
+              )}
+            </h1>
+            {!tab && <small>{display(today, { weekday: 'long', day: 'numeric', month: 'long' })}</small>}
+          </div>
+        </header>
+        {error && (
+          <p role="alert" className="problem">
+            {error}
+          </p>
+        )}
+        {offline && <small>Офлайн-режим недоступен. Проверь подключение и перезагрузи дневник.</small>}
+        {reminder && (
+          <button
+            className="soft"
+            onClick={() => {
+              dismiss(today)
+              go(0)
+              switchTo(1)
+            }}
+          >
+            <Bell size={19} />
+            Время вечернего ухода
+          </button>
+        )}
+        {tab === 0 ? (
+          <div className="today-layout">
+            <PeriodSwitch period={period} set={switchTo} />
+            <Routine key={today + period} date={today} period={period} />
+          </div>
+        ) : tab === 1 ? (
+          <Calendar key={calendarDate ?? 'today'} initialDate={calendarDate} />
+        ) : tab === 2 ? (
+          <Catalog />
+        ) : (
+          <Progress />
+        )}
+      </main>
+      <nav aria-label="Вкладки">
+        <div>
+          {tabs.map((name, i) => {
+            const Icon = icons[i]
+            return (
+              <button
+                key={i}
+                aria-current={tab === i ? 'page' : undefined}
+                onClick={() => {
+                  if (i === 1) selectDate(undefined)
+                  go(i)
+                  window.scrollTo(0, 0)
+                }}
+              >
+                <span className="nav-icon">
+                  <Icon size={23} />
+                </span>
+                {name}
+              </button>
+            )
+          })}
+        </div>
+      </nav>
+      {panel && <Settings close={() => show('')} backup={panel === 'backup'} />}
+    </Context.Provider>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

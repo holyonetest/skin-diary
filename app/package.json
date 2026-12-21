@@ -1,0 +1,38 @@
+{
+  "name": "dnevnik",
+  "version": "1.5.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node tools/offline.mjs",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs",
+    "e2e": "playwright test",
+    "build:pages": "tsc --noEmit && vite build --mode pages && node tools/offline.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/lora": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "idb": "^8.0.4",
+    "jose": "^6.3.1",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

@@ -1,0 +1,146 @@
+[
+  {
+    "id": "P01",
+    "name": "La Roche-Posay Lipikar Syndet AP+",
+    "components": "Глицерин, очищающие ПАВ, ниацинамид, масло ши",
+    "instruction": "Умывание, смыть водой",
+    "link": "https://www.laroche-posay.ru/lipikar-syndet-ap-2",
+    "inci": ""
+  },
+  {
+    "id": "P02",
+    "name": "ICON SKIN Herbal Power Balancing Tonic-Activator",
+    "components": "Zinc PCA, бетаин, гамамелис, аллантоин, отдушка, линалоол, гераниол",
+    "instruction": "По желанию после очищения, вне век",
+    "link": "https://www.iconskin.ru/store/collection/rebalance/balansiruyushhii-tonik-aktivator-herbal-power",
+    "inci": ""
+  },
+  {
+    "id": "P03",
+    "name": "Celimax The Vita-A Retinol Shot Tightening Serum",
+    "components": "Ретинол 0,1%, спикулы, пантенол, пептиды. Версия Serum, отдельно от Booster",
+    "instruction": "Активный вечер, вне век, только при ручном выборе",
+    "link": "https://celimax.us/products/the-vita-a-retinol-shot-tightening-serum-30ml",
+    "inci": ""
+  },
+  {
+    "id": "P04",
+    "name": "VOIS Papaya Enzyme Powder",
+    "components": "Папаин, очищающие ПАВ, производное витамина C, B12, аллантоин",
+    "instruction": "Смываемое отшелушивание, вне век. Без автоматического таймера",
+    "link": "https://vois.ru/product/enzyme-powder",
+    "inci": ""
+  },
+  {
+    "id": "P05",
+    "name": "Holika Holika Aloe Soothing Essence 80% Moist Cream, 50 мл",
+    "components": "Глицерин, силиконы, алоэ, эктоин, центелла, отдушка. По карточке продавца из разбора, проверить упаковку",
+    "instruction": "Лёгкий крем после очищения или сыворотки",
+    "link": "",
+    "inci": ""
+  },
+  {
+    "id": "P06",
+    "name": "SOKOLOV BEAUTY крем-роллер для глаз с PDRN, 20 мл",
+    "components": "Sodium DNA, бакучиол, ниацинамид, Copper Tripeptide-1, коллаген, масла, отдушка. 3% заявлены продавцом",
+    "instruction": "Утром по желанию вокруг глаз, без давления. Не относится к ретиноидам",
+    "link": "",
+    "inci": "Aqua, Dimethicone, Glycerin, Propylene Glycol, Dimethicone/Vinyl Dimethicone Crosspolymer, Butylene Glycol, Sodium DNA, Steareth-2, Niacinamide, Steareth-21, Argania Spinosa Kernel Oil, Betaine, Collagen, Simmondsia Chinensis (Jojoba) Seed Oil, Ethylhexylglycerin, 1,2-Hexanediol, Camellia Japonica Seed Oil, Bakuchiol, Phenoxyethanol, Tocopheryl Acetate, Pentylene Glycol, Copper Tripeptide-1, Acrylates/C10-30 Alkyl Acrylate Crosspolymer, Polyacrylamide, Carbomer, Triethanolamine, Allantoin, C13-14 Isoparaffin, Hydrogenated Polyisobutene, Dipotassium Glycyrrhizate, Polysorbate 80, Laureth-7, Fragrance."
+  },
+  {
+    "id": "P07",
+    "name": "By Wishtrend Green Tea & Ceramide Calming Toner Pad",
+    "components": "Зелёный чай, церамиды, ниацинамид, пантенол, глюконолактон, мята и эвкалипт",
+    "instruction": "Вместо тоника, без трения. Содержание PHA неизвестно",
+    "link": "https://hollyshop.ru/catalog/product/novogodniy_advent_kalendar_hollyshop_advent_calendar_2026_surprise/",
+    "inci": ""
+  },
+  {
+    "id": "P08",
+    "name": "epii HPT6 Ultra Drop 5%",
+    "components": "Hydroxypropyl Tetrahydropyrantriol, пантенол, эктоин, аллантоин, пептид",
+    "instruction": "Дополнительное увлажнение перед кремом",
+    "link": "https://hollyshop.ru/catalog/product/novogodniy_advent_kalendar_hollyshop_advent_calendar_2026_surprise/",
+    "inci": ""
+  },
+  {
+    "id": "P09",
+    "name": "medicube PDRN Pink Collagen Gel Mask",
+    "components": "Глицерин, ниацинамид, пантенол, коллаген, Sodium DNA, отдушка",
+    "instruction": "Гидрогелевая маска, длительность по инструкции",
+    "link": "https://hollyshop.ru/catalog/product/novogodniy_advent_kalendar_hollyshop_advent_calendar_2026_surprise/",
+    "inci": ""
+  },
+  {
+    "id": "P10",
+    "name": "VT Cosmetics PDRN Essence Stick Balm",
+    "components": "Масло ши, воски, сквалан, бисаболол, церамид NP",
+    "instruction": "Локально при сухости",
+    "link": "https://hollyshop.ru/catalog/product/novogodniy_advent_kalendar_hollyshop_advent_calendar_2026_surprise/",
+    "inci": ""
+  },
+  {
+    "id": "P11",
+    "name": "d’Alba White Truffle First Spray Serum, 30 мл",
+    "components": "Масла авокадо и подсолнечника, ниацинамид, отдушка, лимонен, линалоол",
+    "instruction": "Спрей по желанию, избегать глаз",
+    "link": "https://hollyshop.ru/catalog/product/novogodniy_advent_kalendar_hollyshop_advent_calendar_2026_surprise/",
+    "inci": ""
+  },
+  {
+    "id": "P12",
+    "name": "Celimax The Vita-A Retinal Shot Tightening Dual Cream",
+    "components": "Жёлтая часть с ретиналем 0,05% и спикулами, голубая с пантенолом и гвайазуленом",
+    "instruction": "Весь продукт считать ретиноидным. Альтернатива P03",
+    "link": "https://celimax.us/products/the-vita-a-retinal-shot-tightening-dual-cream",
+    "inci": ""
+  },
+  {
+    "id": "P13",
+    "name": "GROWUS Damage Therapy Treatment EX, 50 г",
+    "components": "Кондиционирующие компоненты, аминокислоты, салициловая кислота, отдушка",
+    "instruction": "Только волосы. Исключить из плана для лица",
+    "link": "https://hollyshop.ru/catalog/product/novogodniy_advent_kalendar_hollyshop_advent_calendar_2026_surprise/",
+    "inci": ""
+  },
+  {
+    "id": "P14",
+    "name": "VT Cosmetics V-Mode Gua Sha Cream",
+    "components": "Ретиналь, кофеин, ниацинамид, масла",
+    "instruction": "Шея и овал лица, не планировать массаж воспалённых зон",
+    "link": "https://hollyshop.ru/catalog/product/novogodniy_advent_kalendar_hollyshop_advent_calendar_2026_surprise/",
+    "inci": ""
+  },
+  {
+    "id": "P15",
+    "name": "numbuzin No.9 NAD+ Retinal Volumetox Eye Cream",
+    "components": "Ретиналь, NAD+, ниацинамид, пептиды, церамид NP",
+    "instruction": "Для век, отдельно от P06",
+    "link": "https://hollyshop.ru/catalog/product/novogodniy_advent_kalendar_hollyshop_advent_calendar_2026_surprise/",
+    "inci": ""
+  },
+  {
+    "id": "P16",
+    "name": "medicube Collagen Night Wrapping Mask",
+    "components": "Polyvinyl Alcohol, глицерин, ниацинамид, гиалуронат, церамид NP. В этой версии ретинол не указан",
+    "instruction": "Ночная маска-плёнка в отдельный вечер. При ином названии проверить заново",
+    "link": "https://medicube.us/products/collagen-night-wrapping-mask",
+    "inci": ""
+  },
+  {
+    "id": "P17",
+    "name": "Celimax TXA Brightening Eye Patch",
+    "components": "Транексамовая кислота, кофеин, ниацинамид, аллантоин",
+    "instruction": "Патчи под глаза, длительность по упаковке",
+    "link": "https://hollyshop.ru/catalog/product/novogodniy_advent_kalendar_hollyshop_advent_calendar_2026_surprise/",
+    "inci": ""
+  },
+  {
+    "id": "P18",
+    "name": "AXIS-Y Triple PDRN Gel Toner",
+    "components": "Ретиналь без указанной концентрации, розовая вода, Zinc PCA, глюконолактон, Sodium DNA",
+    "instruction": "Учитывать ретиналь даже в категории тонеров",
+    "link": "https://www.axis-y.com/products/triple-pdrn-gel-toner",
+    "inci": ""
+  }
+]
