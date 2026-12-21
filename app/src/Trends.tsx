@@ -5,6 +5,7 @@ import { careEvents, comparison, cycleWeeks, durations, range, round } from './m
 import { summarize } from './progress'
 import { Field, Sheet, Switch, useDiary } from './ui'
 import { Compare } from './Photos'
+import { SkinAnalysis } from './Analysis'
 export function Progress() {
   const { today } = useDiary(),
     [index, set] = useState(1),
@@ -108,6 +109,7 @@ function Report({ start, end }: { start: string; end: string }) {
           </small>
         </section>
       ) : null}
+      <SkinAnalysis start={start} end={end} />
       <section className="card stack">
         <h2>Новые воспаления</h2>
         <small>

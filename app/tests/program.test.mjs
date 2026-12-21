@@ -25,10 +25,86 @@ import {
   rotationSchedule,
   trialCandidate,
 } from '../src/program.ts'
-import { careEvents, range } from '../src/metrics.ts'
+import { careEvents, range, productAssessment, skinAssessment } from '../src/metrics.ts'
 import { pack, unpack, validate } from '../src/storage.ts'
 
 const today = local()
+
+test('проверенное средство можно включить до даты очереди, даже если исходный план содержит только базу', () => {
+  const d = initial(),
+    program = applyProgram(d, { ...defaultDraft(d, today), mode: 'rotation' }, today)
+  const first = program.introductions[0]
+  assert.ok(approveIntroduction(d, program.id, first.id, today, true))
+  assert.ok(routine(d, today, 1).shown.includes(first.id))
+  assert.equal(approveIntroduction(d, program.id, program.introductions[1].id, today, true), false)
+  validate(schema.parse(d), {})
+})
+
+test('выбран один активный вечер с проверенной упаковкой и фиксированной частотой', () => {
+  const d = initial(),
+    p = get(d, 'P12')
+  const draft = {
+    ...defaultDraft(d, today),
+    mode: 'rotation',
+    activeChoice: { id: p.id, version: p.version, ready: true, confirmed: true, frequency: 2 },
+  }
+  const proposal = rotationSchedule(d, draft, today)
+  assert.deepEqual(
+    proposal.periods
+      .filter((x) => x.ids.includes(p.id))
+      .slice(0, 2)
+      .map((x) => [x.date, x.period]),
+    [
+      [today, 1],
+      [shift(today, 3), 1],
+    ],
+  )
+  for (const period of proposal.periods.filter((x) => x.ids.includes(p.id)))
+    assert.deepEqual(period.ids, ['P01', 'P12', 'P05'])
+  const program = applyProgram(d, draft, today)
+  assert.ok(routine(d, today, 1).shown.includes('P12'))
+  assert.ok(!routine(d, today, 0).shown.includes('P12'))
+  d.days[today] = { skin: { feel: [5] } }
+  assert.ok(!routine(d, shift(today, 3), 1).shown.includes('P12'))
+  validate(schema.parse(d), {})
+})
+
+test('новый выбранный актив можно включить после проверки, расписание соблюдает выбранную частоту', () => {
+  const d = initial(),
+    p = get(d, 'P12')
+  const draft = {
+    ...defaultDraft(d, today),
+    mode: 'rotation',
+    activeChoice: { id: p.id, version: p.version, ready: false, confirmed: true, frequency: 1 },
+  }
+  const program = applyProgram(d, draft, today)
+  const intro = program.introductions.find((i) => i.id === 'P12')
+  assert.ok(intro && !routine(d, intro.first, 1).shown.includes('P12'))
+  assert.ok(approveIntroduction(d, program.id, p.id, today, true))
+  assert.ok(routine(d, today, 1).shown.includes('P12'))
+  assert.ok(routine(d, shift(today, 7), 1).shown.includes('P12'))
+  assert.ok(!routine(d, shift(today, 1), 1).shown.includes('P12'))
+  validate(schema.parse(d), {})
+})
+
+test('анализ по фактам считает покрытие и совпадения без дублирования двух применений за день', () => {
+  const d = initial(),
+    first = shift(today, -14)
+  for (let i = -14; i < 14; i++)
+    d.days[shift(first, i)] = { skin: { newSpots: i < 0 ? 2 : 1, feel: [i === 1 ? 4 : 0] } }
+  const state = routine(d, first, 1).state
+  state.plan = ['P08']
+  changeMark(state, 'P08', true)
+  d.days[first].am = structuredClone(state)
+  d.days[first].pm = state
+  const report = productAssessment(d, 'P08', today)
+  assert.equal(report.uses, 1)
+  assert.equal(report.observed, 3)
+  assert.equal(report.reactions.length, 1)
+  assert.equal(report.diff.delta, -7)
+  assert.equal(skinAssessment(d, first, shift(first, 13)).recorded, 14)
+  assert.equal(productAssessment(d, 'P07', today).first, undefined)
+})
 
 test('реакция после знакомства меняет только будущие предложения и исключает отложенное средство', () => {
   const d = initial()

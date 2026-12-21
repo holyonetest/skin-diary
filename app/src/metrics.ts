@@ -58,6 +58,64 @@ export function cycleWeeks(d: Diary, end: string) {
 }
 
 export type CareEvent = { date: string; title: string; detail: string }
+export function skinAssessment(d: Diary, start: string, end: string) {
+  const dates = Object.keys(d.days)
+    .filter((date) => date >= start && date <= end && d.days[date].skin?.feel?.length)
+    .sort()
+  const frequency = symptoms
+    .map((name, i) => ({
+      name,
+      count: dates.filter((date) => d.days[date].skin!.feel!.includes(i)).length,
+    }))
+    .filter((s) => s.count)
+    .sort((a, b) => b.count - a.count)
+  return {
+    recorded: dates.length,
+    comfort: dates.filter((date) => d.days[date].skin!.feel!.includes(0)).length,
+    frequency,
+    latest: dates.at(-1),
+    days: gap(start, end) + 1,
+  }
+}
+export function productAssessment(d: Diary, id: string, end: string, start?: string) {
+  const uses = Object.entries(d.days)
+    .filter(
+      ([date, row]) =>
+        date <= end && [row.am, row.pm].some((s) => s?.marks.some((m) => m.id === id && m.done)),
+    )
+    .map(([date]) => date)
+    .sort()
+  const selected = uses.filter((date) => !start || date >= start)
+  const observed = new Set(
+    selected
+      .flatMap((date) => [date, shift(date, 1), shift(date, 2)])
+      .filter((date) => date <= end && d.days[date]?.skin?.feel?.length),
+  )
+  const reactions = [...observed].filter((date) => d.days[date].skin!.feel!.some((i) => i > 0))
+  const comfortable = [...observed].filter((date) => d.days[date].skin!.feel!.includes(0))
+  const first = uses[0]
+  const after = first && gap(first, end) >= 13 ? summarize(range(d, first, 14)) : undefined
+  const before = first ? summarize(range(d, shift(first, -14), 14)) : undefined
+  const diff = after && before ? comparison(after, before) : null
+  const feedback = d.programs
+    .flatMap((p) => p.introductions ?? [])
+    .filter((i) => i.id === id)
+    .flatMap((i) => i.feedback ?? [])
+    .filter((f) => f.date <= end && (!start || f.date >= start))
+  return {
+    first,
+    last: uses.at(-1),
+    uses: selected.length,
+    observed: observed.size,
+    reactions,
+    comfortable,
+    feedback,
+    diff,
+    before: before?.recorded ?? 0,
+    after: after?.recorded ?? 0,
+    windowComplete: !!after,
+  }
+}
 export function careEvents(d: Diary, start: string, end: string): CareEvent[] {
   const result: CareEvent[] = []
   function add(date: string, title: string, detail: string) {

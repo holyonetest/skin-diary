@@ -11,6 +11,7 @@ import {
   reason,
   routine,
   scheduled,
+  selectedActive,
   shift,
   stepOrder,
   trouble,
@@ -22,7 +23,7 @@ import {
   type Introduction,
 } from './model.ts'
 
-export type Draft = Pick<Program, 'goal' | 'available' | 'familiar' | 'trial' | 'mode'>
+export type Draft = Pick<Program, 'goal' | 'available' | 'familiar' | 'trial' | 'mode' | 'activeChoice'>
 export type ProposedPeriod = {
   date: string
   period: Period
@@ -83,6 +84,19 @@ export function defaultDraft(d: Diary, date: string): Draft {
   const available = d.products.filter((p) => availableProduct(date, p)).map((p) => p.id)
   return {
     goal: existing?.goal ?? 0,
+    activeChoice:
+      existing?.activeChoice &&
+      available.includes(existing.activeChoice.id) &&
+      get(d, existing.activeChoice.id).version === existing.activeChoice.version
+        ? {
+            ...existing.activeChoice,
+            ready:
+              existing.activeChoice.ready ||
+              !!existing.introductions?.find(
+                (i) => i.id === existing.activeChoice?.id && i.approved && i.approved <= date,
+              ),
+          }
+        : undefined,
     available: existing ? available.filter((id) => existing.available.includes(id)) : available,
     familiar:
       (existing &&
@@ -121,7 +135,7 @@ function rotationExtra(p: Product) {
   )
 }
 function rotationPeriod(p: Product): Period {
-  return p.kind === 3 || p.kind === 6 || (p.kind === 9 && p.id === 'P17') ? 0 : 1
+  return !active(p) && (p.kind === 3 || p.kind === 6 || (p.kind === 9 && p.id === 'P17')) ? 0 : 1
 }
 function rotationReady(p: Product) {
   return !['P09', 'P17'].includes(p.id) || !!p.seconds
@@ -148,20 +162,29 @@ export function rotationSchedule(d: Diary, draft: Draft, start: string) {
         (order.indexOf(b.id) < 0 ? 99 : order.indexOf(b.id)),
     )
   const familiarAtStart = familiarProducts(d, draft, start)
+  const activeProduct =
+    draft.activeChoice?.confirmed && draft.available.includes(draft.activeChoice.id)
+      ? get(d, draft.activeChoice.id)
+      : undefined
+  const chosenActive =
+    activeProduct && selectedActive(draft, activeProduct) && availableProduct(start, activeProduct)
+      ? activeProduct
+      : undefined
+  const newCandidates = candidates.filter((p) => !draft.familiar.includes(p.id) || !rotationReady(p))
+  if (chosenActive && !draft.activeChoice?.ready)
+    newCandidates.splice(Math.min(1, newCandidates.length), 0, chosenActive)
   const intros: Introduction[] =
     draft.goal === 3 ||
     !familiarAtStart.some((p) => p.kind === 1) ||
     !familiarAtStart.some((p) => p.kind === 7)
       ? []
-      : candidates
-          .filter((p) => !draft.familiar.includes(p.id) || !rotationReady(p))
-          .map((p, i) => ({
-            id: p.id,
-            testStart: shift(start, 14 * i),
-            first: shift(start, 14 * i + 10),
-            version: p.version,
-            kind: p.kind,
-          }))
+      : newCandidates.map((p, i) => ({
+          id: p.id,
+          testStart: shift(start, 14 * i),
+          first: shift(start, 14 * i + 10),
+          version: p.version,
+          kind: p.kind,
+        }))
   const weeks = Math.max(6, intros.length * 2 + 2)
   const periods: ProposedPeriod[] = []
   const index = [0, 0]
@@ -172,11 +195,25 @@ export function rotationSchedule(d: Diary, draft: Draft, start: string) {
     const cream = familiar.find((p) => p.id === 'P05') ?? familiar.find((p) => p.kind === 7)
     const spf = familiar.find((p) => p.kind === 10)
     const introduction = intros.find((i) => i.first === date)
+    const activeIntro = chosenActive && intros.find((i) => i.id === chosenActive.id)
+    const activeOffset = chosenActive ? gap(activeIntro?.first ?? start, date) : -1
+    const activeNight =
+      chosenActive &&
+      activeOffset >= 0 &&
+      (!activeIntro || date >= activeIntro.first) &&
+      (activeOffset % 7 === 0 || (draft.activeChoice?.frequency === 2 && activeOffset % 7 === 3)) &&
+      (!introduction || introduction.id === chosenActive.id)
     for (const period of [0, 1] as const) {
       const selected: Product[] = []
       const reasons: Record<string, string> = {}
       const add = (p: Product | undefined, why?: string) => {
-        if (!p || reason(d, date, period, p, selected)) return
+        if (
+          !p ||
+          (active(p)
+            ? !period || !availableProduct(date, p) || !selectedActive(draft, p)
+            : !!reason(d, date, period, p, selected))
+        )
+          return
         selected.push(p)
         reasons[p.id] = why ?? explainProduct(p)
       }
@@ -192,7 +229,7 @@ export function rotationSchedule(d: Diary, draft: Draft, start: string) {
       )
       const first = introduction && get(d, introduction.id)
       // Separate morning and evening rotation counters; reserve at least two rest days per week.
-      const rotationSlot = period ? [1, 4, 5].includes(offset % 7) : [1, 3, 5].includes(offset % 7)
+      const rotationSlot = period ? [0, 1, 4, 5].includes(offset % 7) : [1, 3, 5].includes(offset % 7)
       let extra =
         first && rotationPeriod(first) === period
           ? first
@@ -200,6 +237,7 @@ export function rotationSchedule(d: Diary, draft: Draft, start: string) {
             ? pool[index[period]++ % pool.length]
             : undefined
       if (draft.goal === 3 || !wash || !cream) extra = undefined
+      if (activeNight && draft.goal !== 3 && wash && cream) extra = period ? chosenActive : undefined
       if (extra) {
         const intro = intros.find((i) => i.id === extra!.id)
         add(
@@ -209,9 +247,34 @@ export function rotationSchedule(d: Diary, draft: Draft, start: string) {
                 ? 'Первый запланированный день знакомства. '
                 : 'Чередование после знакомства. ') +
               'Появится в уходе после подтверждения инструкции и переносимости.'
-            : explainProduct(extra) + ' Чередуется с другими знакомыми средствами той же части дня.') +
+            : active(extra)
+              ? 'Согласованный отдельный активный вечер. Частота по твоему выбору, остальные дополнения разведены.'
+              : explainProduct(extra) + ' Чередуется с другими знакомыми средствами той же части дня.') +
             (extra.id === 'P10' ? ' Только при отмеченной сухости.' : ''),
         )
+        // A familiar eye step and a familiar toner can share an ordinary morning.
+        // Introductions, masks and active evenings remain separate.
+        if (
+          !period &&
+          !introduction &&
+          !activeNight &&
+          [0, 2].includes(draft.goal) &&
+          !intro &&
+          ['P02', 'P07', 'P06'].includes(extra.id)
+        ) {
+          const companion = familiar.find(
+            (p) =>
+              p.id !== extra!.id &&
+              (extra!.id === 'P06' ? ['P02', 'P07'].includes(p.id) : p.id === 'P06') &&
+              !intros.some((i) => i.id === p.id),
+          )
+          add(
+            companion,
+            companion
+              ? explainProduct(companion) + ' Отдельная знакомая роль утреннего ухода.'
+              : undefined,
+          )
+        }
       }
       const ids = selected.sort((a, b) => stepOrder(a) - stepOrder(b)).map((p) => p.id)
       periods.push({
@@ -349,8 +412,10 @@ export function exclusion(d: Diary, draft: Draft, date: string, p: Product) {
   if (p.kind === 11) return 'Отдельный уход за волосами.'
   if (!availableProduct(date, p) || !draft.available.includes(p.id))
     return 'Нет в доступной коллекции или средство отложено, закончилось либо просрочено.'
-  if (p.retinoid) return 'Ретиноид. Требует отдельного ручного выбора и подтверждения ограничений.'
-  if (active(p)) return 'Отшелушивание планируется отдельно, после уточнения инструкции и переносимости.'
+  if (active(p))
+    return draft.activeChoice?.id === p.id && !draft.activeChoice.confirmed
+      ? 'Подтверди инструкцию и ограничения в разделе «Активный вечер».'
+      : 'Альтернативный актив. В разделе «Активный вечер» можно согласовать одно средство отдельно.'
   if (trouble(latestFeel(d, date)) && !base(p) && p.kind !== 10)
     return 'Дополнение на паузе из-за последней записи о дискомфорте.'
   if (!draft.familiar.includes(p.id))
@@ -374,6 +439,13 @@ export function applyProgram(d: Diary, draft: Draft, start: string) {
     available,
     familiar: draft.familiar.filter((id) => available.includes(id)),
   }
+  if (
+    program.activeChoice &&
+    (!program.activeChoice.confirmed ||
+      !available.includes(program.activeChoice.id) ||
+      !selectedActive(program, get(d, program.activeChoice.id)))
+  )
+    delete program.activeChoice
   program.familiarVersions = Object.fromEntries(program.familiar.map((id) => [id, get(d, id).version]))
   program.familiarKinds = Object.fromEntries(program.familiar.map((id) => [id, get(d, id).kind]))
   const baseWeek = proposeWeek(d, program, start, false)
@@ -405,6 +477,10 @@ export function applyProgram(d: Diary, draft: Draft, start: string) {
     ...(rotation ? rotation.periods : firstWeek.filter((p) => p.trial)).map((p) => record(p, true)),
   )
   for (const p of baseWeek) for (const id of p.ids) if (!placeholder(id)) get(d, id).status = 'В уходе'
+  if (rotation)
+    for (const id of new Set(rotation.periods.flatMap((p) => p.ids)))
+      if (!rotation.introductions.some((i) => i.id === id) && !placeholder(id))
+        get(d, id).status = 'В уходе'
   // Сохранённые факты и явные однодневные исключения остаются в истории.
   for (const period of [0, 1] as const) {
     const row = d.days[start]?.[key(period)]

@@ -3,6 +3,8 @@ import { CalendarRange, Check, ChevronRight, Moon, Sparkles, Sun } from 'lucide-
 import { Bottle } from './Bottle'
 import {
   base,
+  active,
+  caution,
   approveIntroduction,
   adaptationPaused,
   introducedUse,
@@ -33,7 +35,7 @@ import {
   type Draft,
   type ProposedPeriod,
 } from './program'
-import { Field, Sheet, useDiary } from './ui'
+import { Field, Sheet, Toggle, useDiary } from './ui'
 
 export function ProgramCard({ date }: { date: string }) {
   const { d, today } = useDiary()
@@ -128,6 +130,7 @@ export function ProgramSheet({
       available: value ? [...draft.available, p.id] : draft.available.filter((id) => id !== p.id),
       familiar: value ? draft.familiar : draft.familiar.filter((id) => id !== p.id),
       trial: undefined,
+      activeChoice: !value && draft.activeChoice?.id === p.id ? undefined : draft.activeChoice,
     })
   }
   function toggleFamiliar(p: Product, value: boolean) {
@@ -162,6 +165,16 @@ export function ProgramSheet({
               </p>
             </div>
           </div>
+          <button
+            className="primary"
+            onClick={() => {
+              setStart(today)
+              setWeek(0)
+              setPhase('setup')
+            }}
+          >
+            Обновить программу и добавить проверенные средства
+          </button>
           {current.introductions && (
             <IntroductionOverview introductions={current.introductions} program={current} />
           )}
@@ -321,10 +334,116 @@ export function ProgramSheet({
                 ))}
             </div>
           </details>
-          <p className="hint">
-            Ретиноиды и отшелушивание требуют отдельного выбора. Уже согласованные с врачом действия
-            учитывай при ручной корректировке.
-          </p>
+          <section className="program-trial stack compact">
+            <h3>Активный вечер</h3>
+            <p>
+              Выбери одно средство с ретиноидом или отшелушивающее. Я распределю отдельные вечера и
+              сохраню восстановительные дни.
+            </p>
+            <label>
+              Активное средство
+              <select
+                aria-label="Активное средство"
+                value={draft.activeChoice?.id ?? ''}
+                onChange={(e) => {
+                  const p = get(d, e.target.value)
+                  update({
+                    activeChoice: p
+                      ? { id: p.id, version: p.version, frequency: 1, ready: false, confirmed: false }
+                      : undefined,
+                  })
+                }}
+              >
+                <option value="">Пропустить активный этап</option>
+                {visible
+                  .filter(
+                    (p) => active(p) && draft.available.includes(p.id) && availableProduct(start, p),
+                  )
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {!draft.activeChoice &&
+              draft.available.some((id) => ['P12', 'P18', 'P03', 'P04'].includes(id)) && (
+                <button
+                  className="soft"
+                  onClick={() => {
+                    const id = ['P12', 'P18', 'P03', 'P04'].find(
+                      (id) => draft.available.includes(id) && availableProduct(start, get(d, id)),
+                    )
+                    if (id) {
+                      const p = get(d, id)
+                      update({
+                        activeChoice: {
+                          id,
+                          version: p.version,
+                          frequency: 1,
+                          ready: false,
+                          confirmed: false,
+                        },
+                      })
+                    }
+                  }}
+                >
+                  Предложить один актив для лица
+                </button>
+              )}
+            {draft.activeChoice && (
+              <>
+                <p>{get(d, draft.activeChoice.id).instruction}</p>
+                {get(d, draft.activeChoice.id).retinoid && (
+                  <p className="hint">
+                    {caution} Для утреннего ухода нужна имеющаяся солнцезащита широкого спектра.
+                  </p>
+                )}
+                <a
+                  href="https://www.aad.org/public/everyday-care/skin-care-secrets/anti-aging/retinoid-retinol"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Рекомендации по ретиноидам
+                </a>
+                <Toggle
+                  label="Уже применяла эту упаковку и переношу"
+                  value={draft.activeChoice.ready}
+                  change={(ready) => update({ activeChoice: { ...draft.activeChoice!, ready } })}
+                />
+                <label>
+                  Частота, разрешённая инструкцией
+                  <select
+                    aria-label="Частота активного ухода"
+                    value={draft.activeChoice.frequency}
+                    onChange={(e) =>
+                      update({
+                        activeChoice: {
+                          ...draft.activeChoice!,
+                          frequency: Number(e.target.value) as 1 | 2,
+                          confirmed: false,
+                        },
+                      })
+                    }
+                  >
+                    <option value={1}>Один вечер в неделю</option>
+                    <option value={2}>Два разнесённых вечера в неделю</option>
+                  </select>
+                </label>
+                <Toggle
+                  label="Проверила этикетку, ограничения, частоту и наличие солнцезащиты; согласна на активные вечера"
+                  value={draft.activeChoice.confirmed}
+                  change={(confirmed) => update({ activeChoice: { ...draft.activeChoice!, confirmed } })}
+                />
+                {!draft.activeChoice.confirmed && (
+                  <small>
+                    После подтверждения актив появится в расписании. Если средство новое, потребуется
+                    знакомство и проверка переносимости.
+                  </small>
+                )}
+              </>
+            )}
+          </section>
           <div className="program-savebar">
             <button
               className="primary"
@@ -513,6 +632,7 @@ function IntroductionItem({ intro, program }: { intro: Introduction; program?: P
   const p = get(d, intro.id)
   const [minutes, setMinutes] = useState(p.seconds ? String(p.seconds / 60) : '')
   const why = program && introductionReason(d, program, intro, today)
+  const earlyWhy = program && introductionReason(d, program, intro, today, true)
   const used = introducedUse(d, intro, today)
   const feedback = intro.feedback?.at(-1)
   return (
@@ -533,9 +653,13 @@ function IntroductionItem({ intro, program }: { intro: Introduction; program?: P
           </small>
         </div>
       </div>
-      {program && !intro.approved && today >= intro.testStart && (
+      {program && !intro.approved && (
         <>
-          <p>Проверь инструкцию и переносимость до первого нанесения в обычном уходе.</p>
+          <p>
+            {today < intro.testStart
+              ? 'Проверка запланирована позже. Если уже проверила именно эту упаковку, можно подтвердить раньше.'
+              : 'Проверь инструкцию и переносимость до первого нанесения в обычном уходе.'}
+          </p>
           <a
             href="https://www.aad.org/public/everyday-care/skin-care-secrets/prevent-skin-problems/test-skin-care-products"
             target="_blank"
@@ -579,6 +703,18 @@ function IntroductionItem({ intro, program }: { intro: Introduction; program?: P
               }
             >
               Проверила инструкцию и переносимость · включить
+            </button>
+          )}
+          {why && !earlyWhy && today < intro.first && (
+            <button
+              className="soft"
+              onClick={() =>
+                commit((data) => {
+                  approveIntroduction(data, program.id, intro.id, today, true)
+                })
+              }
+            >
+              Уже проверила инструкцию и переносимость · включить сейчас
             </button>
           )}
         </>
@@ -657,14 +793,17 @@ function IntroductionOverview({
 }
 
 export function TodayIntroduction({ date }: { date: string }) {
-  const { d, today } = useDiary()
+  const { d, today, commit } = useDiary()
   const program = currentProgram(d, date)
   if (!program || date !== today) return null
   const active = program.introductions?.find(
+    (i) => !i.approved && i.testStart <= today && availableProduct(today, get(d, i.id)),
+  )
+  const activeReview = program.introductions?.find(
     (i) =>
+      i.id === program.activeChoice?.id &&
       !i.approved &&
-      i.testStart <= today &&
-      today < shift(i.testStart, 14) &&
+      i.id !== active?.id &&
       availableProduct(today, get(d, i.id)),
   )
   const review = [...(program.introductions ?? [])]
@@ -675,15 +814,27 @@ export function TodayIntroduction({ date }: { date: string }) {
         availableProduct(today, get(d, i.id)) &&
         (!i.feedback?.length || introductionNeedsReview(d, i, today)),
     )
-  if (!active && !review && !adaptationPaused(d, today)) return null
+  if (!active && !activeReview && !review && !adaptationPaused(d, today)) return null
   return (
     <>
       {adaptationPaused(d, today) && (
-        <p className="hint">
-          Программа адаптирована: оставлена привычная база, знакомства и дополнения на паузе. Уточни
-          самочувствие в записи о коже. Средства, отложенные после дискомфорта, не вернутся
-          автоматически.
-        </p>
+        <div className="card stack compact">
+          <p className="hint">
+            Программа адаптирована: оставлена привычная база, знакомства и дополнения на паузе. Уточни
+            самочувствие. Средства, отложенные после дискомфорта, не вернутся автоматически.
+          </p>
+          <button
+            className="soft"
+            onClick={() =>
+              commit((data) => {
+                const row = (data.days[today] ??= {})
+                ;(row.skin ??= {}).feel = [0]
+              })
+            }
+          >
+            Кожа сейчас комфортна · обновить план
+          </button>
+        </div>
       )}
       {review && (
         <details className="card program-trial" open>
@@ -692,12 +843,18 @@ export function TodayIntroduction({ date }: { date: string }) {
         </details>
       )}
       {active && (
-        <details className="card program-trial" open={today >= active.first}>
+        <details className="card program-trial" open>
           <summary>
             {today < active.first ? 'Проверка переносимости' : 'Можно подтвердить знакомство'} ·{' '}
             {get(d, active.id).name}
           </summary>
           <IntroductionItem intro={active} program={program} />
+        </details>
+      )}
+      {activeReview && (
+        <details className="card program-trial">
+          <summary>Запланирован активный уход · {get(d, activeReview.id).name}</summary>
+          <IntroductionItem intro={activeReview} program={program} />
         </details>
       )}
     </>

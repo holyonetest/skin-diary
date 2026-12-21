@@ -202,6 +202,15 @@ const program = z.strictObject({
   familiarKinds: z.record(pid, idx(kinds.length - 1)).optional(),
   trial: pid.optional(),
   mode: z.literal('rotation').optional(),
+  activeChoice: z
+    .strictObject({
+      id: pid,
+      version: text,
+      frequency: z.union([z.literal(1), z.literal(2)]),
+      ready: z.boolean(),
+      confirmed: z.boolean(),
+    })
+    .optional(),
   end: day.optional(),
   introductions: z
     .array(
@@ -257,6 +266,16 @@ export type Spot = z.infer<typeof spot>
 export type Photo = z.infer<typeof photo>
 export type Program = z.infer<typeof program>
 export type Introduction = NonNullable<Program['introductions']>[number]
+export type ActiveChoice = NonNullable<Program['activeChoice']>
+export function selectedActive(program: Pick<Program, 'activeChoice' | 'available'>, p: Product) {
+  return (
+    active(p) &&
+    !!program.activeChoice?.confirmed &&
+    program.activeChoice.id === p.id &&
+    program.activeChoice.version === p.version &&
+    program.available.includes(p.id)
+  )
+}
 export type PlanRecord = z.infer<typeof plan>
 export function initial(): Diary {
   return {
@@ -439,24 +458,42 @@ export function currentProgram(d: Diary, date: string) {
     .sort((a, b) => a.start.localeCompare(b.start))
     .at(-1)
 }
-export function introductionReason(d: Diary, program: Program, intro: Introduction, date: string) {
+export function introductionReason(
+  d: Diary,
+  program: Program,
+  intro: Introduction,
+  date: string,
+  alreadyTested = false,
+) {
   const p = get(d, intro.id)
-  if (!p || p.version !== intro.version || p.kind !== intro.kind || active(p))
+  if (
+    !p ||
+    p.version !== intro.version ||
+    p.kind !== intro.kind ||
+    (active(p) && !selectedActive(program, p))
+  )
     return 'Нужно заново подтвердить версию и роль средства.'
-  if (date < intro.first) return 'Знакомство предусмотрено с ' + display(intro.first) + '.'
+  if (!alreadyTested && date < intro.first)
+    return 'Знакомство предусмотрено с ' + display(intro.first) + '.'
   if (adaptationPaused(d, date))
     return 'Знакомство на паузе до новой записи о комфортном состоянии кожи.'
   if (
-    program.introductions?.some(
-      (q) => q.id !== intro.id && q.approved && Math.abs(gap(q.approved, date)) < 7,
-    )
+    d.programs
+      .flatMap((p) => p.introductions ?? [])
+      .some((q) => q.id !== intro.id && q.approved && Math.abs(gap(q.approved, date)) < 7)
   )
     return 'Оставь неделю между подтверждениями новых средств.'
   if (['P09', 'P17'].includes(p.id) && !p.seconds)
     return 'Укажи длительность по инструкции в карточке средства.'
-  return reason(d, date, p.kind === 3 || p.kind === 6 ? 0 : 1, p, [])
+  return reason(d, date, active(p) ? 1 : p.kind === 3 || p.kind === 6 ? 0 : 1, p, [])
 }
-export function approveIntroduction(d: Diary, programId: string, id: string, date: string) {
+export function approveIntroduction(
+  d: Diary,
+  programId: string,
+  id: string,
+  date: string,
+  alreadyTested = false,
+) {
   const program = currentProgram(d, date)
   const intro = program?.introductions?.find((i) => i.id === id)
   if (
@@ -464,11 +501,82 @@ export function approveIntroduction(d: Diary, programId: string, id: string, dat
     program.id !== programId ||
     !intro ||
     intro.approved ||
-    introductionReason(d, program, intro, date)
+    introductionReason(d, program, intro, date, alreadyTested)
   )
     return false
   intro.approved = date
+  if (date < intro.testStart) intro.testStart = date
+  if (date < intro.first) intro.first = date
   get(d, id).status = 'В уходе'
+  const product = get(d, id)
+  const period: Period = active(product) ? 1 : product.kind === 3 || product.kind === 6 ? 0 : 1
+  // Use the nearest unstarted day if confirmation occurred before or after its original slot.
+  if (program.mode === 'rotation') {
+    const future = d.plans
+      .filter((p) => p.programId === program.id && p.once && p.period === period && p.start >= date)
+      .sort((a, b) => a.start.localeCompare(b.start))
+    const next = future.find((p) => p.ids.includes(id))
+    const target = future.find(
+      (p) =>
+        !d.days[p.start]?.[key(period)]?.marks.length &&
+        !d.days[p.start]?.[key(period)]?.short &&
+        scheduled(d, p.start, period)?.id === p.id &&
+        (active(product) ||
+          !d.plans.some(
+            (q) =>
+              q.programId === program.id &&
+              q.once &&
+              q.start === p.start &&
+              q.ids.some((i) => active(get(d, i))),
+          )),
+    )
+    if (
+      target &&
+      (!next || target.start < next.start) &&
+      (!active(product) || !next || gap(target.start, next.start) >= 3)
+    ) {
+      target.ids = [...target.ids.filter((i) => base(get(d, i)) || get(d, i).kind === 10), id].sort(
+        (a, b) => stepOrder(get(d, a)) - stepOrder(get(d, b)),
+      )
+      target.reasons = {
+        ...target.reasons,
+        [id]: 'Проверка подтверждена. Ближайший свободный период знакомства.',
+      }
+      target.productVersions = { ...target.productVersions, [id]: product.version }
+      target.productKinds = { ...target.productKinds, [id]: product.kind }
+      const saved = d.days[target.start]?.[key(period)]
+      if (saved && !saved.marks.length && !saved.short) delete d.days[target.start][key(period)]
+    }
+    if (active(product) && target && program.activeChoice) {
+      const anchor = target.start
+      for (const row of future) {
+        if (
+          d.days[row.start]?.[key(period)]?.marks.length ||
+          d.days[row.start]?.[key(period)]?.short ||
+          scheduled(d, row.start, period)?.id !== row.id
+        )
+          continue
+        const offset = gap(anchor, row.start)
+        const fits =
+          offset >= 0 &&
+          (offset % 7 === 0 || (program.activeChoice.frequency === 2 && offset % 7 === 3)) &&
+          !program.introductions?.some((i) => i.id !== id && i.first === row.start)
+        if (fits) {
+          row.ids = [...row.ids.filter((i) => base(get(d, i)) || get(d, i).kind === 10), id].sort(
+            (a, b) => stepOrder(get(d, a)) - stepOrder(get(d, b)),
+          )
+          row.reasons = {
+            ...row.reasons,
+            [id]: 'Согласованный активный вечер после подтверждения переносимости.',
+          }
+          row.productVersions = { ...row.productVersions, [id]: product.version }
+          row.productKinds = { ...row.productKinds, [id]: product.kind }
+        } else row.ids = row.ids.filter((i) => i !== id)
+        const saved = d.days[row.start]?.[key(period)]
+        if (saved && !saved.marks.length && !saved.short) delete d.days[row.start][key(period)]
+      }
+    }
+  }
   return true
 }
 export function scheduled(d: Diary, date: string, period: Period) {
@@ -554,8 +662,19 @@ export function routine(d: Diary, date: string, period: Period) {
       (program?.mode === 'rotation' && ['P09', 'P17'].includes(p.id) && !p.seconds
         ? 'Укажи длительность по инструкции в карточке средства.'
         : '') ||
-      (program && (active(p) || changed)
+      (program && ((active(p) && !selectedActive(program, p)) || changed)
         ? 'Сведения или роль средства требуют повторного подтверждения. Пересобери программу.'
+        : '') ||
+      (program &&
+      active(p) &&
+      ((!program.activeChoice?.ready && !intro?.approved) ||
+        Object.entries(d.days).some(
+          ([day, row]) =>
+            day < date &&
+            gap(day, date) < 3 &&
+            [row.am, row.pm].some((s) => s?.marks.some((m) => m.done && active(get(d, m.id)))),
+        ))
+        ? 'Активный вечер отложен: требуется подтверждение или восстановительный промежуток после предыдущего актива.'
         : '') ||
       (program && !base(p) && p.kind !== 10 && adaptationPaused(d, date)
         ? 'Дополнение на паузе из-за последней записи о дискомфорте.'

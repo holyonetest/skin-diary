@@ -459,12 +459,31 @@ test('новая косметика из адвента получает дат�
   await expect(p.locator('.item img[src="/products/P08.webp"]')).toBeVisible()
   await p.reload()
   await expect(p.locator('.item img[src="/products/P08.webp"]')).toBeVisible()
-  await click(p,'Сыворотка')
+  await click(p, 'Сыворотка')
   await expect(p.getByText('Как кожа после нового средства?')).toBeVisible()
-  await click(p,'После средства был дискомфорт · поставить на паузу')
+  await click(p, 'После средства был дискомфорт · поставить на паузу')
   await expect(p.getByText(/Программа адаптирована/)).toBeVisible()
   await p.reload()
   await expect(p.getByText(/Программа адаптирована/)).toBeVisible()
+})
+
+test('проверенное средство включается сразу, активный вечер и анализ доступны', async ({ page: p }) => {
+  await p.getByRole('button', { name: /Составить умный уход/ }).click()
+  await p.getByRole('button', { name: 'Выбрать всё имеющееся', exact: true }).click()
+  await p.getByLabel('Активное средство', { exact: true }).selectOption('P12')
+  await p.getByLabel('Уже применяла эту упаковку и переношу').check()
+  await p
+    .getByLabel(
+      'Проверила этикетку, ограничения, частоту и наличие солнцезащиты; согласна на активные вечера',
+    )
+    .check()
+  await click(p, 'Посмотреть программу')
+  await click(p, 'Подтвердить программу')
+  await expect(p.locator('.item img[src="/products/P12.webp"]')).toBeVisible()
+  await click(p, 'Прогресс')
+  await expect(p.getByText('Анализ состояния кожи')).toBeVisible()
+  await p.getByLabel('Средство для анализа').selectOption('P12')
+  await expect(p.getByText(/Пока нет отметок фактического применения/)).toBeVisible()
 })
 
 test('пошаговый уход и предложенная замена закончившегося крема сохраняют факт', async ({ page: p }) => {

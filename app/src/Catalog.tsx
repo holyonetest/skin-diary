@@ -26,6 +26,7 @@ import { Sheet, Choices, Field, Note, PeriodSwitch, Toggle, useDiary } from './u
 import { Bottle } from './Bottle'
 import { exclusion, nextUse, replacementOptions, role, upcomingUses } from './program'
 import { ProgramSheet } from './ProgramWizard'
+import { ProductObservations } from './Analysis'
 export function List({
   items,
   choose,
@@ -286,6 +287,12 @@ export function Detail({
             ))}
             <small>Совпадение по дате не определяет причину реакции.</small>
           </div>
+        </details>
+      )}
+      {!newItem && p.kind !== 11 && (
+        <details>
+          <summary>Анализ применения</summary>
+          <ProductObservations product={p} end={today} />
         </details>
       )}
       <Choices
