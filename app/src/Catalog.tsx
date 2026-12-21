@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Plus, Search, ChevronRight, Check, Timer } from 'lucide-react'
+import {
+  Plus,
+  Search,
+  ChevronRight,
+  Check,
+  Timer,
+  ChevronDown,
+  LayoutGrid,
+  List as ListIcon,
+} from 'lucide-react'
 import {
   active,
   base,
@@ -32,11 +41,13 @@ export function List({
   choose,
   selected = [],
   schedule,
+  collectionView,
 }: {
   items: Product[]
   choose: (p: Product) => void
   selected?: string[]
   schedule?: ReturnType<typeof upcomingUses>
+  collectionView?: 'shelf' | 'list'
 }) {
   const [query, search] = useState('')
   const filtered = items.filter((p) =>
@@ -54,7 +65,7 @@ export function List({
           onChange={(e) => search(e.target.value)}
         />
       </label>
-      <div className="card list" key={query}>
+      <div className={'card list' + (collectionView ? ' collection-list ' + collectionView : '')}>
         {filtered.map((p) => (
           <button key={p.id} onClick={() => choose(p)} className="product">
             <Bottle p={p} />
@@ -87,37 +98,96 @@ export function Catalog() {
   const { d, today } = useDiary()
   const [filter, set] = useState(0),
     [item, edit] = useState<Product>(),
-    [roleFilter, setRole] = useState('')
+    [roleFilter, setRole] = useState(''),
+    [opened, open] = useState(true),
+    [view, setView] = useState<'shelf' | 'list'>('shelf')
   const schedule = upcomingUses(d, today)
+  const featured = d.products
+    .filter((p) => p.status !== 'Закончились' && p.status !== 'Отложены')
+    .sort((a, b) =>
+      (schedule.get(a.id)?.date ?? '9999').localeCompare(schedule.get(b.id)?.date ?? '9999'),
+    )
+    .slice(0, 3)
   return (
     <>
-      <div className="flex items-center justify-between collection-title">
-        <h2>
-          Мои средства <span>{d.products.length}</span>
-        </h2>
-        <button className="link" onClick={() => edit(blank(crypto.randomUUID()))}>
-          <Plus />
-          Добавить
-        </button>
+      <section className={'vanity ' + (opened ? 'is-open' : '')} aria-label="Сумочка со средствами">
+        <div className="vanity-top">
+          <div>
+            <h2>Моя коллекция</h2>
+            <small>Средств в косметичке · {d.products.length}</small>
+          </div>
+          <button
+            className="vanity-toggle"
+            aria-expanded={opened}
+            aria-controls="collection-contents"
+            aria-label={opened ? 'Закрыть косметичку' : 'Открыть косметичку'}
+            onClick={() => open((value) => !value)}
+          >
+            {opened ? 'Закрыть' : 'Открыть'} <ChevronDown size={18} />
+          </button>
+        </div>
+        <div className="vanity-scene">
+          <div className="vanity-products" inert={!opened} aria-hidden={!opened}>
+            {featured.map((p) => (
+              <button
+                key={p.id}
+                aria-label={'Быстрый доступ: ' + p.name}
+                title={p.name}
+                onClick={() => edit(p)}
+                className="vanity-product"
+              >
+                <Bottle p={p} />
+              </button>
+            ))}
+          </div>
+          <button
+            className="vanity-pouch"
+            aria-label={opened ? 'Закрыть сумочку' : 'Открыть сумочку'}
+            aria-expanded={opened}
+            aria-controls="collection-contents"
+            onClick={() => open((value) => !value)}
+          >
+            <img src={import.meta.env.BASE_URL + 'vanity-pouch.webp'} alt="" width="960" height="448" />
+          </button>
+        </div>
+      </section>
+      <div id="collection-contents" className="collection-contents" hidden={!opened}>
+        <div className="flex items-center justify-between collection-title">
+          <h2>Мои средства</h2>
+          <button className="link" onClick={() => edit(blank(crypto.randomUUID()))}>
+            <Plus /> Добавить
+          </button>
+        </div>
+        <Choices items={['Все', ...statuses]} selected={filter} change={set} />
+        <div className="collection-tools">
+          <label className="catalog-role">
+            Роль в уходе{' '}
+            <select value={roleFilter} onChange={(e) => setRole(e.target.value)}>
+              <option value="">Все роли</option>
+              {[...new Set(d.products.map(role))].map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+          </label>
+          <div className="view-toggle" aria-label="Вид коллекции" role="group">
+            <button aria-pressed={view === 'shelf'} aria-label="Полка" onClick={() => setView('shelf')}>
+              <LayoutGrid size={18} />
+            </button>
+            <button aria-pressed={view === 'list'} aria-label="Список" onClick={() => setView('list')}>
+              <ListIcon size={20} />
+            </button>
+          </div>
+        </div>
+        <List
+          items={d.products.filter(
+            (p) =>
+              (!filter || p.status === statuses[filter - 1]) && (!roleFilter || role(p) === roleFilter),
+          )}
+          choose={edit}
+          schedule={schedule}
+          collectionView={view}
+        />
       </div>
-      <Choices items={['Все', ...statuses]} selected={filter} change={set} />
-      <label className="catalog-role">
-        Роль в уходе{' '}
-        <select value={roleFilter} onChange={(e) => setRole(e.target.value)}>
-          <option value="">Все роли</option>
-          {[...new Set(d.products.map(role))].map((r) => (
-            <option key={r}>{r}</option>
-          ))}
-        </select>
-      </label>
-      <List
-        items={d.products.filter(
-          (p) =>
-            (!filter || p.status === statuses[filter - 1]) && (!roleFilter || role(p) === roleFilter),
-        )}
-        choose={edit}
-        schedule={schedule}
-      />
       {item && <Detail item={item} close={() => edit(undefined)} />}
     </>
   )

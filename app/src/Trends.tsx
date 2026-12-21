@@ -1,5 +1,13 @@
-import { useState } from 'react'
-import { ChevronRight, CircleHelp, ChartSpline, CalendarRange } from 'lucide-react'
+import { useRef, useState } from 'react'
+import {
+  ChevronRight,
+  ChevronLeft,
+  CircleHelp,
+  ChartSpline,
+  CalendarRange,
+  Check,
+  Minus,
+} from 'lucide-react'
 import { display, gap, shift, evenings, eveningInfo } from './model'
 import { careEvents, comparison, cycleWeeks, durations, range, round } from './metrics'
 import { summarize } from './progress'
@@ -70,7 +78,10 @@ function Report({ start, end }: { start: string; end: string }) {
     n = gap(start, end) + 1
   const [table, reveal] = useState(false),
     [page, flip] = useState(0),
-    [visibleEvents, showEvents] = useState(8)
+    [visibleEvents, showEvents] = useState(8),
+    [weekOffset, setWeekOffset] = useState(0),
+    [inspected, inspect] = useState<number>()
+  const chartScroll = useRef<HTMLDivElement>(null)
   if (n > 36525) return <p>Выбери отрезок до 100 лет.</p>
   const days = range(d, start, n),
     s = summarize(days),
@@ -87,29 +98,102 @@ function Report({ start, end }: { start: string; end: string }) {
   const planChanges = timeline.filter((event) =>
     ['Программа ухода', 'Изменение ручного плана', 'Статус средства'].includes(event.title),
   ).length
+  const weekEnd = n - weekOffset * 7,
+    weekStart = Math.max(0, weekEnd - 7)
+  const chartDay =
+    inspected ??
+    Math.max(
+      0,
+      days.findIndex((day) => day.newSpots !== undefined),
+    )
+  const chartValue = days[chartDay]?.newSpots
+  function inspectDay(index: number) {
+    inspect(index)
+    const scroll = chartScroll.current
+    const column = scroll?.querySelector<HTMLElement>(`[data-chart-day="${index}"]`)
+    if (scroll && column) {
+      const { offsetLeft, offsetWidth } = column
+      if (
+        offsetLeft < scroll.scrollLeft ||
+        offsetLeft + offsetWidth > scroll.scrollLeft + scroll.clientWidth
+      )
+        scroll.scrollLeft = offsetLeft - (scroll.clientWidth - offsetWidth) / 2
+    }
+  }
   return (
     <>
-      {s.evenings || s.recorded || timeline.length > 0 ? (
-        <section className="card stack compact">
-          <h2 className="flex items-center gap-2">
-            <CalendarRange size={19} /> Обзор периода
-          </h2>
-          <p>
-            Записи о коже · {s.recorded} из {n} дней. Сведения об уходе · {s.evenings} вечеров.
-          </p>
-          <p>
-            {planChanges
-              ? 'Изменений плана и статусов средств · ' + planChanges
-              : 'Изменений программы пока нет.'}
-          </p>
-          <small>
-            {diff
-              ? 'Доступно сравнение частоты новых воспалений с предыдущим периодом.'
-              : 'Для содержательного сравнения продолжай наблюдения и добавляй только известные значения.'}
-          </small>
-        </section>
-      ) : null}
-      <SkinAnalysis start={start} end={end} />
+      <section className="card progress-overview stack">
+        <div className="progress-overview-head">
+          <div className="observation-ring" aria-hidden="true">
+            <svg viewBox="0 0 100 100">
+              <circle className="observation-track" cx="50" cy="50" r="43" />
+              <circle
+                className="observation-fill"
+                pathLength="100"
+                cx="50"
+                cy="50"
+                r="43"
+                style={{ strokeDashoffset: 100 - (s.recorded * 100) / n }}
+              />
+            </svg>
+            <div>
+              <strong>{s.recorded}</strong>
+              <small>из {n}</small>
+            </div>
+          </div>
+          <div className="stack compact grow">
+            <h2>Дневник наблюдений</h2>
+            <small>
+              {s.recorded} из {n} дней с отметкой о новых воспалениях
+            </small>
+            <p>Вечера с отметками · {s.evenings}</p>
+          </div>
+        </div>
+        <div className="observation-week">
+          <div className="observation-week-head">
+            <button
+              disabled={weekStart === 0}
+              aria-label="Предыдущая неделя наблюдений"
+              onClick={() => setWeekOffset(weekOffset + 1)}
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <small>
+              {display(shift(start, weekStart))} — {display(shift(start, weekEnd - 1))}
+            </small>
+            <button
+              disabled={weekOffset === 0}
+              aria-label="Следующая неделя наблюдений"
+              onClick={() => setWeekOffset(weekOffset - 1)}
+            >
+              <ChevronRight size={20} />
+            </button>
+          </div>
+          <div className="observation-days" key={weekOffset}>
+            {days.slice(weekStart, weekEnd).map((day, i) => {
+              const date = shift(start, weekStart + i)
+              const recorded = day.newSpots !== undefined
+              return (
+                <button key={date} className={recorded ? 'observed' : ''} onClick={() => openDay(date)}>
+                  <small>{display(date, { weekday: 'short' })}</small>
+                  <b>{Number(date.slice(-2))}</b>
+                  {recorded ? (
+                    <Check size={14} aria-hidden="true" />
+                  ) : (
+                    <Minus size={14} aria-hidden="true" />
+                  )}
+                  <span className="sr-only">
+                    {' '}
+                    {display(date).replace(/^\d+\s+/, '')}
+                    {recorded ? ', есть запись о коже' : ', нет записи о новых воспалениях'}, открыть
+                    день
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </section>
       <section className="card stack">
         <h2>Новые воспаления</h2>
         <small>
@@ -127,7 +211,13 @@ function Report({ start, end }: { start: string; end: string }) {
               {!s.exact && 'Не менее '}
               {s.minimum}
             </strong>
-            <div className="scroll" tabIndex={0} role="region" aria-label="График по дням">
+            <div
+              className="scroll"
+              ref={chartScroll}
+              tabIndex={0}
+              role="region"
+              aria-label="График по дням"
+            >
               <div className="chart" style={{ minWidth: n * 9 }}>
                 {days.map(({ newSpots: v }, i) => {
                   const h = v === '4+' ? 4 : v,
@@ -138,7 +228,14 @@ function Report({ start, end }: { start: string; end: string }) {
                       (v ?? 'нет записи') +
                       (eventDates.has(day) ? ' · есть события ухода' : '')
                   return (
-                    <div key={i} role="img" aria-label={title} title={title}>
+                    <div
+                      key={i}
+                      role="img"
+                      aria-label={title}
+                      title={title}
+                      data-chart-day={i}
+                      className={chartDay === i ? 'chart-selected' : undefined}
+                    >
                       {h !== undefined && (
                         <i
                           className={h === 0 ? 'zero' : v === '4+' ? 'bound' : ''}
@@ -155,6 +252,29 @@ function Report({ start, end }: { start: string; end: string }) {
                   )
                 })}
               </div>
+            </div>
+            <div className="chart-explore">
+              <label>
+                День на графике
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(1, n - 1)}
+                  value={chartDay}
+                  disabled={n === 1}
+                  aria-valuetext={display(shift(start, chartDay)) + ' · ' + (chartValue ?? 'нет записи')}
+                  onChange={(e) => inspectDay(e.currentTarget.valueAsNumber)}
+                />
+              </label>
+              <button onClick={() => openDay(shift(start, chartDay))} className="chart-day-detail">
+                <span>
+                  <b>{display(shift(start, chartDay))}</b>
+                  <small>
+                    {chartValue === undefined ? 'Нет записи' : 'Новые воспаления · ' + chartValue}
+                  </small>
+                </span>
+                <ChevronRight size={20} />
+              </button>
             </div>
             <small>Точка — ноль, пробел — нет записи.{!s.exact && ' Штриховка — 4 или больше.'}</small>
             {!!timeline.length && <small>Отметки под графиком — события ухода в хронологии ниже.</small>}
@@ -264,8 +384,16 @@ function Report({ start, end }: { start: string; end: string }) {
           По отметкам · {s.evenings - manual} · подтверждено вручную · {manual}
         </small>
       </section>
+      <SkinAnalysis start={start} end={end} />
       <section className="card stack compact">
-        <h2>Хронология ухода</h2>
+        <h2 className="flex items-center gap-2">
+          <CalendarRange size={19} /> Хронология ухода
+        </h2>
+        <p>
+          {planChanges
+            ? 'Изменений плана и статусов средств · ' + planChanges
+            : 'Изменений программы пока нет.'}
+        </p>
         <small>
           События рядом по времени помогают вспомнить изменения. Они не определяют причину реакции.
         </small>

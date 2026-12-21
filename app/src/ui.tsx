@@ -22,33 +22,53 @@ export function Sheet({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const exit = useRef<Animation | null>(null)
   const { error } = useDiary()
   useEffect(() => {
     const el = ref.current!
     const previous = document.activeElement
     el.showModal()
     return () => {
+      exit.current?.cancel()
       el.close()
       if (previous instanceof HTMLElement && previous.isConnected)
         previous.focus({ preventScroll: true })
     }
   }, [])
+  function dismiss() {
+    const el = ref.current
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      close()
+      return
+    }
+    if (exit.current) return
+    const style = getComputedStyle(el)
+    el.dataset.closing = 'true'
+    exit.current = el.animate(
+      [
+        { transform: style.transform, opacity: style.opacity },
+        { transform: 'translateY(36px)', opacity: 0 },
+      ],
+      { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' },
+    )
+    exit.current.finished.then(close, () => {})
+  }
   return (
     <dialog
       ref={ref}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
-        close()
+        dismiss()
       }}
       onClick={(e) => {
-        if (e.target === ref.current) close()
+        if (e.target === ref.current) dismiss()
       }}
     >
       <div className="sheet">
         <header className="flex items-center justify-between">
           <h2>{title}</h2>
-          <button className="icon" aria-label="Закрыть" onClick={close}>
+          <button className="icon" aria-label="Закрыть" onClick={dismiss}>
             <X />
           </button>
         </header>

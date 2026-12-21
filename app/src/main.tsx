@@ -49,7 +49,7 @@ function App() {
     if (import.meta.env.PROD) {
       if ('serviceWorker' in navigator)
         navigator.serviceWorker
-          .register(import.meta.env.BASE_URL+'sw.js')
+          .register(import.meta.env.BASE_URL + 'sw.js')
           .then(() => navigator.serviceWorker.ready)
           .catch(() => notice(true))
       else notice(true)
@@ -123,15 +123,18 @@ function App() {
     go(1)
     window.scrollTo(0, 0)
   }
+  const CoverIcon = icons[tab]
   return (
     <Context.Provider value={{ d, commit, today, settings, error, openDay }}>
       <main key={tab} className={'stack page page-' + tab + ' ' + (!tab && period ? 'dusk' : '')}>
         <header className="cover">
-          <div className="art" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </div>
+          {!tab ? (
+            <div className="art" aria-hidden="true" />
+          ) : (
+            <div className="cover-mark" aria-hidden="true">
+              <CoverIcon />
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <div className="signature">
               <Flower2 size={20} aria-hidden="true" />
@@ -142,7 +145,7 @@ function App() {
             </button>
           </div>
           <div className="hello">
-            <h1 key={period}>
+            <h1>
               {tab ? (
                 tabs[tab]
               ) : (
@@ -189,6 +192,13 @@ function App() {
       </main>
       <nav aria-label="Вкладки">
         <div>
+          <span
+            className="nav-runner"
+            aria-hidden="true"
+            style={{ transform: `translateX(${tab * 100}%)` }}
+          >
+            <i />
+          </span>
           {tabs.map((name, i) => {
             const Icon = icons[i]
             return (

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type PointerEvent } from 'react'
 import {
   Check,
   CheckCheck,
@@ -157,7 +157,6 @@ export function Routine({
   }
   return (
     <>
-      {!calendar && <ProgramCard date={date} />}
       {!calendar && <TodayIntroduction date={date} />}
       {r.program && next && date === today && (
         <button
@@ -172,7 +171,7 @@ export function Routine({
         </button>
       )}
       <section className={'card care ' + (done === shown.length && done ? 'complete' : '')}>
-        <div className="flex items-center justify-between gap-2">
+        <div className="care-heading flex items-center justify-between gap-2">
           <h2>{title}</h2>
           <span className="counter" role="status" aria-atomic="true">
             <span className="sr-only">Выполнено шагов </span>
@@ -188,9 +187,12 @@ export function Routine({
                   style={{ strokeDashoffset: 100 - (100 * done) / (shown.length || 1) }}
                 />
               </svg>
-              <Heart key={done} size={16} />
+              <Heart size={20} />
             </span>
           </span>
+        </div>
+        <div className="ritual-track" aria-hidden="true">
+          <i style={{ transform: `scaleX(${done / (shown.length || 1)})` }} />
         </div>
 
         {r.program && (
@@ -366,10 +368,14 @@ export function Routine({
                             setEntryDate(x)
                             open('journal')
                           }}
-                          aria-label={display(x) + (filled ? ', есть запись' : ', нет записи')}
                         >
                           {display(x, { weekday: 'short' })}
-                          <i>{filled ? <Check size={14} /> : Number(x.slice(-2))}</i>
+                          <i>{filled ? <Check size={14} aria-hidden="true" /> : Number(x.slice(-2))}</i>
+                          <span className="sr-only">
+                            {' '}
+                            {filled ? display(x) : display(x).replace(/^\d+\s+/, '')}
+                            {filled ? ', есть запись' : ', нет записи'}
+                          </span>
                         </button>
                       )
                     })}
@@ -377,6 +383,7 @@ export function Routine({
                 </div>
               )}
             </div>
+            {!calendar && <ProgramCard date={date} />}
             {(trouble(skin) || doctor(skin)) && <p className="hint">{warning}</p>}
             {!calendar && !d.started && <Setup />}
           </div>
@@ -621,20 +628,56 @@ const labels = ['Нет данных', 'Выполнено', 'Частично',
 export function Calendar({ initialDate }: { initialDate?: string }) {
   const { today, d } = useDiary()
   const [date, select] = useState(initialDate ?? today),
-    [period, set] = useState<Period>(1)
+    [period, set] = useState<Period>(1),
+    [direction, setDirection] = useState(0)
+  const swipe = useRef<{ x: number; y: number; horizontal: boolean } | null>(null)
+  const lastSwipe = useRef(-Infinity)
   const start = date.slice(0, 8) + '01',
     first = dateOf(start)
   function month(n: number) {
     const a = dateOf(start)
     a.setMonth(a.getMonth() + n)
+    setDirection(n)
     select(local(a))
+  }
+  function dragStart(e: PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === 'touch' && e.isPrimary) {
+      swipe.current = { x: e.clientX, y: e.clientY, horizontal: false }
+      lastSwipe.current = -Infinity
+    }
+  }
+  function dragMove(e: PointerEvent<HTMLDivElement>) {
+    const gesture = swipe.current
+    if (!gesture || !e.isPrimary) return
+    const dx = e.clientX - gesture.x
+    const dy = e.clientY - gesture.y
+    if (!gesture.horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      gesture.horizontal = true
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }
+    if (gesture.horizontal && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      e.currentTarget.style.animation = 'none'
+      e.currentTarget.style.transition = 'none'
+      e.currentTarget.style.transform = `translateX(${Math.max(-90, Math.min(90, dx))}px)`
+    }
+  }
+  function dragEnd(e: PointerEvent<HTMLDivElement>, cancelled = false) {
+    const gesture = swipe.current
+    if (!gesture || !e.isPrimary) return
+    swipe.current = null
+    e.currentTarget.style.transition = ''
+    e.currentTarget.style.transform = ''
+    if (!cancelled && gesture.horizontal) {
+      lastSwipe.current = performance.now()
+      const dx = e.clientX - gesture.x
+      if (Math.abs(dx) >= 55) month(dx > 0 ? -1 : 1)
+    }
   }
   const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate(),
     skin = d.days[date]?.skin,
     evening = eveningInfo(d, date)
   return (
     <>
-      <ProgramCard date={date} />
       <section className="card month-card">
         <div className="flex justify-between items-center">
           <button aria-label="Предыдущий месяц" onClick={() => month(-1)}>
@@ -645,13 +688,22 @@ export function Calendar({ initialDate }: { initialDate?: string }) {
             aria-label={display(start, { month: 'long', year: 'numeric' }) + ', перейти к сегодня'}
             onClick={() => select(today)}
           >
-            {display(start, { month: 'long', year: 'numeric' })}
+            {display(start, { month: 'long', year: 'numeric' }).replace(/^\p{L}/u, (letter) =>
+              letter.toUpperCase(),
+            )}
           </button>
           <button aria-label="Следующий месяц" onClick={() => month(1)}>
             <ChevronRight />
           </button>
         </div>
-        <div className="grid7" key={start}>
+        <div
+          className={'grid7 ' + (direction > 0 ? 'month-forward' : direction < 0 ? 'month-back' : '')}
+          key={start}
+          onPointerDown={dragStart}
+          onPointerMove={dragMove}
+          onPointerUp={dragEnd}
+          onPointerCancel={(e) => dragEnd(e, true)}
+        >
           {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((x) => (
             <small key={x}>{x}</small>
           ))}
@@ -666,6 +718,7 @@ export function Calendar({ initialDate }: { initialDate?: string }) {
             return (
               <button
                 aria-pressed={x === date}
+                className={'calendar-day day-am-' + am + ' day-pm-' + pm}
                 aria-label={
                   display(x) +
                   ', утро ' +
@@ -675,7 +728,10 @@ export function Calendar({ initialDate }: { initialDate?: string }) {
                   (manual ? ', подтверждено вручную' : '')
                 }
                 key={x}
-                onClick={() => select(x)}
+                onClick={(e) => {
+                  if (e.detail && performance.now() - lastSwipe.current < 350) return
+                  select(x)
+                }}
               >
                 <span className={x === today ? 'now' : ''}>{i + 1}</span>
                 <small aria-hidden="true">
@@ -701,9 +757,22 @@ export function Calendar({ initialDate }: { initialDate?: string }) {
           <span>* вручную</span>
         </small>
       </section>
-      <div className="flex justify-between items-center">
-        <h2>{display(date)}</h2>
-        <button className="link" onClick={() => select(today)}>
+      <div className="date-ribbon">
+        <button aria-label="Предыдущий день" onClick={() => select(shift(date, -1))}>
+          <ChevronLeft size={20} />
+        </button>
+        <div>
+          <h2>{display(date)}</h2>
+          <small>{display(date, { weekday: 'long' })}</small>
+        </div>
+        <button aria-label="Следующий день" onClick={() => select(shift(date, 1))}>
+          <ChevronRight size={20} />
+        </button>
+        <button
+          className="date-today"
+          aria-label="Сегодня — перейти к текущей дате"
+          onClick={() => select(today)}
+        >
           Сегодня
         </button>
       </div>
@@ -734,6 +803,7 @@ export function Calendar({ initialDate }: { initialDate?: string }) {
         </section>
       )}
       <PeriodSwitch period={period} set={set} />
+      <ProgramCard date={date} />
       <Routine key={date + period} date={date} period={period} calendar />
     </>
   )
