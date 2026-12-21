@@ -15,7 +15,7 @@ const colors = [
   '#8eb7be',
 ]
 export function Bottle({ p }: { p: Product }) {
-  if (import.meta.env.MODE !== 'pages' && /^P(0[1-9]|1[0-8])$/.test(p.id))
+  if (/^P(0[1-9]|1[0-8])$/.test(p.id))
     return (
       <span className={'packshot photo-' + p.id} aria-hidden="true">
         <img src={import.meta.env.BASE_URL+'products/' + p.id + '.webp'} alt="" width="160" height="160" decoding="async" />
