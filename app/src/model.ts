@@ -204,7 +204,7 @@ const program = z.strictObject({
   familiarKinds: z.record(pid, idx(kinds.length - 1)).optional(),
   trial: pid.optional(),
   mode: z.enum(['rotation', 'adaptive']).optional(),
-  strategy: z.literal('automatic').optional(),
+  strategy: z.enum(['automatic', 'conditional']).optional(),
   activeChoice: z
     .strictObject({
       id: pid,
@@ -714,17 +714,6 @@ export function routine(d: Diary, date: string, period: Period) {
       (governing &&
       active(p) &&
       ((governing.mode !== 'adaptive' && !governing.activeChoice?.ready && !intro?.approved) ||
-        (governing.mode === 'adaptive' &&
-          !governing.familiar.some((code) => {
-            const spf = get(d, code)
-            return (
-              spf.kind === 10 &&
-              !active(spf) &&
-              governing.available.includes(code) &&
-              governing.familiarVersions?.[code] === spf.version &&
-              !reason(d, date, 0, spf, [])
-            )
-          })) ||
         Object.entries(d.days).some(
           ([day, row]) =>
             (day < date &&
@@ -735,7 +724,7 @@ export function routine(d: Diary, date: string, period: Period) {
               row[period ? 'am' : 'pm']?.marks.some((m) => m.done && active(get(d, m.id)))),
         ))
         ? governing.mode === 'adaptive'
-          ? 'Активный вечер отложен: нужна солнцезащита и интервал после предыдущего актива.'
+          ? 'Активный вечер отложен: нужен интервал после предыдущего актива.'
           : 'Активный вечер отложен: требуется подтверждение или восстановительный промежуток после предыдущего актива.'
         : '') ||
       (program && !base(p) && p.kind !== 10 && adaptationPaused(d, date)

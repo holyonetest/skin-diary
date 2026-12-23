@@ -50,7 +50,7 @@ function App() {
         if (
           changed ||
           (currentProgram(data, date)?.mode === 'adaptive' &&
-            (currentProgram(data, date)?.strategy !== 'automatic' ||
+            (currentProgram(data, date)?.strategy !== 'conditional' ||
               currentProgram(data, date)?.end !== adaptiveEnd(data, date)))
         ) {
           syncAdaptive(data, date)

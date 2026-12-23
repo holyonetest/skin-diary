@@ -68,10 +68,8 @@ const hasRole = (d: Diary, program: Program, date: string, kind: number) =>
 export function blockReason(d: Diary, program: Program, p: Product, date: string) {
   const blocked = basicReason(program, p, date)
   if (blocked) return blocked
-  if (p.id === 'P10' && !d.days[date]?.skin?.feel?.includes(1)) return 'Локальное нанесение при сухости.'
   if (active(p)) {
     if (p.kind === 10 || p.kind === 0) return 'Уточни роль: активу нужен отдельный вечерний шаг.'
-    if (!hasRole(d, program, date, 10)) return 'Нужна солнцезащита (SPF).'
     if (!hasRole(d, program, date, 1) || !hasRole(d, program, date, 7))
       return 'Для активного вечера нужны очищение и базовое увлажнение.'
   }
@@ -157,7 +155,7 @@ export function migrateAdaptive(d: Diary, date: string) {
 export function syncAdaptive(d: Diary, date: string) {
   const program = currentProgram(d, date)
   if (program?.mode !== 'adaptive') return
-  program.strategy = 'automatic'
+  program.strategy = 'conditional'
   // All items in the user's collection are already checked by the user. Keep historical introduction records only for old backups.
   delete program.activeChoice
   const collection = d.products.filter((p) => program.available.includes(p.id))
@@ -256,7 +254,7 @@ export function syncAdaptive(d: Diary, date: string) {
         )
           add(
             activeDue,
-            'Отдельный активный вечер. Остальные активы и процедуры распределены по другим неделям.',
+            'Отдельный активный вечер. Только при ежедневной солнцезащите SPF 30+; без неё пропусти этот шаг. Остальные активы распределены по другим неделям.',
           )
       } else if (!pause && ![2, 6].includes(gap(program.start, day) % 7)) {
         const ordinary = products

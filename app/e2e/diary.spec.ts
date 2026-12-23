@@ -25,10 +25,12 @@ test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]))
 test('автоматический уход без знакомства, пропуск, повторный вход офлайн', async ({ page, context }) => {
   await setup(page)
   await expect(page.getByText('Следующее знакомство')).toHaveCount(0)
-  await expect(page.locator('.clean-step').filter({ hasText: 'epii' })).toBeVisible()
+  await expect(
+    page.locator('.clean-step').filter({ hasText: 'Retinal Shot Tightening Dual Cream' }),
+  ).toBeVisible()
   await button(page, 'Начать уход').click()
   await button(page, 'Выполнено').click()
-  await expect(page.getByRole('dialog').getByText(/epii/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByText(/Retinal Shot Tightening Dual Cream/)).toBeVisible()
   await button(page, 'Пропустить шаг').click()
   await button(page, 'Выполнено').click()
   await expect(page.getByRole('heading', { name: 'Уход завершён' })).toBeVisible()
@@ -98,7 +100,9 @@ test('косметичка добавляет всю коллекцию и от�
   await expect(page.locator('.catalog-bulk')).toHaveAttribute('aria-busy', 'false')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await button(page, 'Сегодня').click()
-  await expect(page.locator('.clean-step').filter({ hasText: 'epii' })).toBeVisible()
+  await expect(
+    page.locator('.clean-step').filter({ hasText: 'Retinal Shot Tightening Dual Cream' }),
+  ).toBeVisible()
   await page.reload()
   await button(page, 'Косметичка').click()
   await expect(page.getByText('17 в программе', { exact: true })).toBeVisible()

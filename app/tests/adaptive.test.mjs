@@ -42,21 +42,21 @@ test('все имеющиеся проверенные средства сраз
       d.products.map((p) => p.id),
     )
   assert.equal(program.introductions, undefined)
-  assert.deepEqual(routine(d, today, 0).shown, ['P01', 'P07', 'P06', 'P05'])
-  assert.deepEqual(routine(d, today, 1).shown, ['P01', 'P08', 'P05'])
+  assert.deepEqual(routine(d, today, 0).shown, ['P01', 'P05'])
+  assert.deepEqual(routine(d, today, 1).shown, ['P01', 'P12', 'P05'])
   const week = Array.from({ length: 7 }, (_, i) => [
     routine(d, shift(today, i), 0).shown,
     routine(d, shift(today, i), 1).shown,
   ]).flat(2)
   for (const id of ['P07', 'P08', 'P09', 'P11', 'P16', 'P17']) assert.ok(week.includes(id), id)
   assert.ok(!week.includes('P13'))
-  assert.ok(!week.some((id) => active(get(d, id))))
+  assert.ok(week.includes('P12'))
   apply(d, today, 0, 'P01')
   setIncluded(d, ['P07'], false, today)
   syncAdaptive(d, today)
   assert.ok(!routine(d, today, 0).shown.includes('P07'))
   assert.ok(routine(d, today, 0).state.marks.some((m) => m.id === 'P01' && m.done))
-  apply(d, today, 1, 'P08', false)
+  apply(d, today, 1, 'P12', false)
   assert.ok(routine(d, shift(today, 1), 1).shown.includes('P08'))
   assert.equal(routine(d, today, 1).state.marks[0].done, false)
   validate(schema.parse(d), {})
@@ -91,7 +91,7 @@ test('ретиноиды и отшелушивание планируются а
       d.products.map((p) => p.id),
     ),
     id = crypto.randomUUID()
-  assert.match(blockReason(d, program, get(d, 'P12'), today), /солнцезащит/)
+  assert.equal(blockReason(d, program, get(d, 'P12'), today), '')
   add(d, program, {
     ...blank(id),
     name: 'Тестовый SPF',
@@ -130,7 +130,7 @@ test('миграция старой программы сохраняет исх
   assert.ok(migrateAdaptive(d, today))
   assert.equal(migrateAdaptive(d, today), false)
   assert.deepEqual(d.days[today].am, state)
-  assert.ok(routine(d, today, 1).shown.includes('P08'))
+  assert.ok(routine(d, today, 1).shown.includes('P12'))
   validate(schema.parse(d), {})
 })
 
@@ -151,8 +151,8 @@ test('новая покупка сразу участвует в програм�
   saveProduct(d, { ...get(d, id), version: 'v2', inci: 'Aqua, Retinal', retinoid: false }, today)
   syncAdaptive(d, today)
   assert.equal(get(d, id).retinoid, true)
-  assert.ok(!routine(d, today, 1).shown.includes(id))
-  assert.match(blockReason(d, program, get(d, id), today), /солнцезащит/)
+  assert.ok(routine(d, today, 1).shown.includes(id))
+  assert.equal(blockReason(d, program, get(d, id), today), '')
   validate(schema.parse(d), {})
 })
 

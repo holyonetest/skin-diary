@@ -519,6 +519,7 @@ function CareList({ date, period }: { date: string; period: Period }) {
                 <small>
                   {i + 1}. {label(product)}
                   {id === 'P10' ? ' · При сухости' : ''}
+                  {active(product) ? ' · Только при SPF 30+' : ''}
                 </small>
                 <b>{product.name}</b>
               </span>
@@ -643,6 +644,11 @@ function CareList({ date, period }: { date: string; period: Period }) {
             <b>{p.name}</b>
           </div>
           <p>{p.instruction || 'Применяй по инструкции упаковки.'}</p>
+          {active(p) && (
+            <p className="hint">
+              Только при ежедневной солнцезащите SPF 30+. Если её нет, пропусти этот шаг.
+            </p>
+          )}
           <small>
             {/переносимост|знакомств|проверка подтвержден|повторного подтверждения/i.test(
               r.explanations[p.id] ?? '',
