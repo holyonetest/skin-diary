@@ -1,0 +1,384 @@
+.setup-help p {
+  font-size: 0.94rem;
+  color: var(--muted);
+}
+.setup-line {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 28px;
+  text-align: left;
+  width: 100%;
+  padding: 9px 0;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+}
+.setup-line .packshot,
+.setup-line .bottle {
+  width: 52px;
+  height: 60px;
+  background: white;
+}
+.pick-indicator {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  background: #fff;
+  color: var(--wine);
+  border-radius: 50%;
+  border: 1px solid #c999aa;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    border-color 0.18s;
+}
+.pick-indicator svg {
+  position: absolute;
+  stroke-width: 2.2;
+  transition:
+    transform var(--motion) var(--ease),
+    opacity 0.15s;
+}
+[aria-pressed='true'] .pick-indicator {
+  background: var(--wine);
+  border-color: var(--wine);
+  color: white;
+}
+[aria-pressed='true'] .pick-indicator .lucide-plus,
+[aria-pressed='false'] .pick-indicator .lucide-check {
+  opacity: 0;
+  transform: rotate(-60deg) scale(0.8);
+}
+.page-2 {
+  background: linear-gradient(#ffebee 0, #fff8f8 370px);
+}
+.vanity-hero {
+  position: relative;
+}
+.pouch {
+  display: flex;
+  width: 100%;
+  height: 145px;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.pouch-stage {
+  position: relative;
+  margin: 0 auto;
+  width: 224px;
+  height: 136px;
+  display: block;
+  transition: transform 0.32s var(--ease);
+}
+.pouch:not(.filled) .pouch-stage {
+  transform: translateY(-21px) scale(1.12);
+}
+.pouch-front {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 7px 5px #8b405533);
+  pointer-events: none;
+}
+.pouch-lining {
+  position: absolute;
+  inset: auto 10% 47% 5%;
+  height: 12px;
+  background: #a14460;
+  border-radius: 50%;
+}
+.pouch-items {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  mix-blend-mode: multiply;
+  overflow: hidden;
+}
+.pouch-item {
+  position: absolute;
+  bottom: 25px;
+  left: 34%;
+  width: 28%;
+  height: 108px;
+  transform-origin: 50% 85%;
+  transition: transform 0.28s var(--ease-drawer);
+  mix-blend-mode: multiply;
+}
+.pouch-bottle {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: unpack 0.45s var(--ease-drawer);
+  transition: transform var(--motion) var(--ease);
+}
+.pouch-bottle .packshot,
+.pouch-bottle .bottle {
+  height: 100%;
+  width: 100%;
+  background: transparent;
+  overflow: visible;
+}
+.pouch-bottle img {
+  padding: 0;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.pouch-bottle .packshot:not(.own, .photo-P06, .photo-P04) img {
+  width: 152%;
+  max-width: none;
+  left: -26%;
+  height: 100%;
+}
+.pouch[aria-pressed='true'] .pouch-bottle {
+  transform: translateY(-8px);
+}
+@keyframes unpack {
+  from {
+    transform: translateY(60%) rotate(-7deg);
+    opacity: 0.2;
+  }
+  70% {
+    transform: translateY(-4px);
+  }
+}
+.catalog-bulk {
+  min-height: 44px;
+  margin: -3px 0 7px;
+}
+.catalog-bulk:has(> small:only-child) {
+  justify-content: center;
+}
+.catalog-bulk small {
+  font-weight: 650;
+}
+.catalog-bulk button {
+  font-size: 0.83rem;
+  gap: 5px;
+}
+.catalog-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.search-line {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 10px;
+  flex: 1;
+  background: #fff;
+  border-radius: 18px;
+  padding: 0 13px;
+  color: var(--muted);
+  box-shadow: var(--shadow);
+  font-size: 1rem;
+}
+.search-line input {
+  flex: 1;
+  padding: 10px 0;
+  border: none;
+  background: none;
+  min-height: 48px;
+  outline: none;
+}
+.search-line:focus-within {
+  outline: 2px solid var(--wine);
+}
+.add-product {
+  background: var(--wine);
+  color: #fff;
+  border-radius: 16px;
+  width: 48px;
+  height: 48px;
+}
+.simple-filters {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 10px 0 13px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.simple-filters button {
+  flex: auto;
+  white-space: nowrap;
+  min-width: max-content;
+  border-radius: 99px;
+  color: var(--muted);
+  font-size: 0.815rem;
+  padding: 0 10px;
+}
+.simple-filters button[aria-pressed='true'] {
+  color: var(--wine);
+  background: #f8e0e8;
+}
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+.catalog-product {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  --tone: #fbe9ef;
+}
+.tone-1,
+.tone-6 {
+  --tone: #e8f1fa;
+}
+.tone-3,
+.tone-7 {
+  --tone: #eaf4ed;
+}
+.tone-4,
+.tone-8 {
+  --tone: #f2ecfa;
+}
+.tone-10,
+.tone-2 {
+  --tone: #fff0df;
+}
+.catalog-choice {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+.shelf-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 21px;
+  overflow: hidden;
+  isolation: isolate;
+  height: clamp(124px, 38vw, 180px);
+  background: linear-gradient(145deg, var(--tone), #fff 125%);
+}
+.shelf-photo .packshot,
+.shelf-photo .bottle {
+  height: 100%;
+  width: 100%;
+  background: none;
+  mix-blend-mode: multiply;
+  transition: transform 0.28s var(--ease-drawer);
+}
+.shelf-photo .packshot img {
+  padding: 15px 21px;
+  object-fit: contain;
+}
+.shelf-photo .photo-P04 img,
+.shelf-photo .photo-P06 img,
+.shelf-photo .own img {
+  padding: 0;
+  object-fit: cover;
+}
+.shelf-photo .pick-indicator {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  height: 31px;
+  width: 31px;
+}
+.catalog-choice[aria-pressed='true'] .shelf-photo .packshot:not(.photo-P04, .photo-P06, .own) {
+  transform: translateY(-4px) rotate(-4deg);
+}
+.catalog-detail {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  color: #674957;
+}
+.catalog-detail:before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  background: #fffffff5;
+  border-radius: 50%;
+}
+.catalog-detail svg {
+  position: relative;
+}
+.shelf-copy {
+  display: grid;
+  padding: 0 4px;
+  gap: 3px;
+}
+.shelf-copy b {
+  font-size: 0.94rem;
+}
+.shelf-copy > span {
+  font-size: 0.84rem;
+  font-weight: 550;
+  line-height: 1.32;
+}
+.shelf-copy small {
+  color: var(--wine);
+  font-size: 0.77rem;
+  font-weight: 650;
+  margin-top: 1px;
+}
+.flying-product {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 8px #50253733);
+}
+.flying-product .packshot,
+.flying-product .bottle {
+  width: 70px;
+  height: 70px;
+  background: white;
+}
+.empty {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  margin-block: 30px;
+}
+@media (min-width: 540px) {
+  .product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 365px) {
+  .simple-filters button {
+    padding: 0 6px;
+    font-size: 0.74rem;
+  }
+  .catalog-bulk button,
+  .catalog-bulk small {
+    font-size: 0.76rem;
+  }
+  .search-line input {
+    font-size: 1rem;
+  }
+  .search-line input::placeholder {
+    font-size: 0.86rem;
+  }
+  .shelf-photo .packshot img {
+    padding-inline: 13px;
+  }
+  .shelf-photo .photo-P04 img,
+  .shelf-photo .photo-P06 img,
+  .shelf-photo .own img {
+    padding: 0;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .catalog-choice:hover .shelf-photo {
+    box-shadow: inset 0 0 0 2px var(--rose);
+  }
+  .add-product:hover {
+    background: #812344;
+  }
+}

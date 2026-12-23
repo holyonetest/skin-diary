@@ -1,5 +1,6 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { type Product } from './model'
+import { thumbnail } from './storage'
 const colors = [
   '#d18fa9',
   '#6495c2',
@@ -15,13 +16,46 @@ const colors = [
   '#8eb7be',
 ]
 export function Bottle({ p }: { p: Product }) {
+  if (p.imageId) return <OwnBottle key={p.imageId} id={p.imageId} p={p} />
   if (/^P(0[1-9]|1[0-8])$/.test(p.id))
     return (
       <span className={'packshot photo-' + p.id} aria-hidden="true">
-        <img src={import.meta.env.BASE_URL+'products/' + p.id + '.webp'} alt="" width="160" height="160" decoding="async" />
+        <img
+          src={import.meta.env.BASE_URL + 'products/' + p.id + '.webp'}
+          alt=""
+          width="160"
+          height="160"
+          decoding="async"
+        />
       </span>
     )
   return <Drawing p={p} />
+}
+function OwnBottle({ id, p }: { id: string; p: Product }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    let active = true
+    let src = ''
+    thumbnail(id)
+      .then((image) => {
+        if (active && image) {
+          src = URL.createObjectURL(image)
+          setUrl(src)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      if (src) URL.revokeObjectURL(src)
+    }
+  }, [id])
+  return url ? (
+    <span className="packshot own" aria-hidden="true">
+      <img src={url} alt="" width="160" height="160" />
+    </span>
+  ) : (
+    <Bottle p={{ ...p, imageId: undefined }} />
+  )
 }
 function Drawing({ p }: { p: Product }) {
   const id = 'b' + useId().replace(/\W/g, ''),

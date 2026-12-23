@@ -92,6 +92,7 @@ const product = z.strictObject({
   seconds: idx(43200),
   weeklyLimit: z.int().min(1).max(7).optional(),
   preferredPeriod: idx(1).optional(),
+  imageId: uid.optional(),
 })
 export type Product = z.infer<typeof product>
 export function blank(id: string): Product {
@@ -204,7 +205,7 @@ const program = z.strictObject({
   familiarKinds: z.record(pid, idx(kinds.length - 1)).optional(),
   trial: pid.optional(),
   mode: z.enum(['rotation', 'adaptive']).optional(),
-  strategy: z.enum(['automatic', 'conditional', 'regular']).optional(),
+  strategy: z.enum(['automatic', 'conditional', 'regular', 'balanced']).optional(),
   activeChoice: z
     .strictObject({
       id: pid,
@@ -304,6 +305,16 @@ export const get = (d: Diary, id: string) =>
   generic.find((p) => p.id === id) ?? d.products.find((p) => p.id === id)!
 export const key = (p: Period) => (p ? 'pm' : 'am')
 export const label = (p: Product) => kinds[p.kind]
+export function directions(p: Product) {
+  // В старых дневниках сохранены подсказки первого ручного планировщика.
+  if (p.id === 'P03' && p.instruction === 'Активный вечер, вне век, только при ручном выборе')
+    return 'Используй вечером по инструкции, избегая области век.'
+  if (p.id === 'P12' && p.instruction === 'Весь продукт считать ретиноидным. Альтернатива P03')
+    return 'Используй обе части крема по инструкции. Сегодня это единственный шаг с ретиноидом.'
+  if (p.id === 'P15' && p.instruction === 'Для век, отдельно от P06')
+    return 'Для области век. Сегодня крем заменяет роллер для глаз.'
+  return p.instruction
+}
 export const active = (p: Product) => p.retinoid || p.kind === 2
 export const base = (p: Product) => [0, 1, 7].includes(p.kind) && !active(p)
 export const stepOrder = (p: Product) => (p.kind === 7 && active(p) ? 4.5 : p.kind)
@@ -747,6 +758,7 @@ export function routine(d: Diary, date: string, period: Period) {
               candidate.id !== id &&
               candidate.kind === p.kind &&
               !active(candidate) &&
+              (candidate.preferredPeriod === undefined || candidate.preferredPeriod === period) &&
               (program.familiarVersions?.[candidate.id] === undefined ||
                 program.familiarVersions[candidate.id] === candidate.version) &&
               (program.familiarKinds?.[candidate.id] === undefined ||

@@ -53,19 +53,6 @@ const rank = (p: Product, order: string[]) => {
   const i = order.indexOf(p.id)
   return i < 0 ? 99 : i
 }
-const uses = (d: Diary, id: string, version?: string) =>
-  Object.entries(d.days)
-    .filter(([, row]) =>
-      [row.am, row.pm].some((s) =>
-        s?.marks.some(
-          (m) =>
-            m.id === id && m.done && (!version || !m.productVersion || m.productVersion === version),
-        ),
-      ),
-    )
-    .map(([day]) => day)
-    .sort()
-
 function basicReason(program: Program, p: Product, date: string) {
   if (!program.available.includes(p.id)) return 'Вне программы.'
   if (!availableProduct(date, p))
@@ -76,14 +63,18 @@ function basicReason(program: Program, p: Product, date: string) {
     return 'Для ежедневной базы нужна упаковка с подходящей частотой.'
   return ''
 }
-const hasRole = (d: Diary, program: Program, date: string, kind: number) =>
-  d.products.some((p) => p.kind === kind && !active(p) && !basicReason(program, p, date))
+const fitsPeriod = (p: Product, period: Period) =>
+  p.preferredPeriod === undefined || p.preferredPeriod === period
+const hasEveningRole = (d: Diary, program: Program, date: string, kind: number) =>
+  d.products.some(
+    (p) => p.kind === kind && !active(p) && fitsPeriod(p, 1) && !basicReason(program, p, date),
+  )
 export function blockReason(d: Diary, program: Program, p: Product, date: string) {
   const blocked = basicReason(program, p, date)
   if (blocked) return blocked
   if (active(p)) {
     if (p.kind === 10 || p.kind === 0) return 'Уточни роль: активу нужен отдельный вечерний шаг.'
-    if (!hasRole(d, program, date, 1) || !hasRole(d, program, date, 7))
+    if (!hasEveningRole(d, program, date, 1) || !hasEveningRole(d, program, date, 7))
       return 'Для активного вечера нужны очищение и базовое увлажнение.'
   }
   return ''
@@ -92,8 +83,17 @@ export function blockReason(d: Diary, program: Program, p: Product, date: string
 export function adaptiveEnd(d: Diary, date: string) {
   const program = currentProgram(d, date)
   if (program?.mode !== 'adaptive') return undefined
-  const actives = d.products.filter((p) => active(p) && !blockReason(d, program, p, date)).length
-  return shift(date, Math.max(horizon, Math.min(84, actives * 7)) - 1)
+  const eligible = d.products.filter((p) => !blockReason(d, program, p, date))
+  const actives = eligible.filter(active).length
+  const extras = eligible.filter((p) => !active(p) && !base(p) && p.kind !== 10)
+  // На неделе с активами для отдельных вечерних процедур остаётся три вечера.
+  const eveningCount = extras.filter((p) => periodOf(p) && !['P08', 'P11'].includes(p.id)).length
+  const weeks = Math.max(
+    actives,
+    Math.ceil(eveningCount / (actives ? 3 : 6)),
+    Math.ceil(extras.length / 6),
+  )
+  return shift(date, Math.max(horizon, Math.min(84, weeks * 7)) - 1)
 }
 
 export function startAdaptive(d: Diary, date: string, available: string[]) {
@@ -168,7 +168,7 @@ export function migrateAdaptive(d: Diary, date: string) {
 export function syncAdaptive(d: Diary, date: string) {
   const program = currentProgram(d, date)
   if (program?.mode !== 'adaptive') return
-  program.strategy = 'regular'
+  program.strategy = 'balanced'
   // All items in the user's collection are already checked by the user. Keep historical introduction records only for old backups.
   delete program.activeChoice
   const collection = d.products.filter((p) => program.available.includes(p.id))
@@ -178,24 +178,40 @@ export function syncAdaptive(d: Diary, date: string) {
   program.familiarVersions = Object.fromEntries(known.map((p) => [p.id, p.version]))
   program.familiarKinds = Object.fromEntries(known.map((p) => [p.id, p.kind]))
   for (const p of known) if (!blockReason(d, program, p, date)) p.status = 'В уходе'
-  const history = new Map(
-    collection.map((p) => [p.id, uses(d, p.id, p.version).filter((day) => day <= date)]),
-  )
-  const activeHistory = [
-    ...new Set(
-      d.products
-        .filter(active)
-        .flatMap((p) => uses(d, p.id))
-        .filter((day) => day <= date),
-    ),
-  ]
-  const last = (p: Product) => history.get(p.id)?.at(-1) ?? ''
+  const history = new Map(collection.map((p) => [p.id, new Set<string>()]))
+  const activeHistory = new Set<string>()
+  const byId = new Map(d.products.map((p) => [p.id, p]))
+  for (const [day, entry] of Object.entries(d.days)) {
+    if (day > date) continue
+    for (const session of [entry.am, entry.pm]) {
+      for (const mark of session?.marks ?? []) {
+        const p = byId.get(mark.id)
+        if (!mark.done || !p) continue
+        if (!mark.productVersion || mark.productVersion === p.version) history.get(p.id)?.add(day)
+        if (active(p) && gap(day, date) < 7) activeHistory.add(day)
+      }
+    }
+  }
+  // Неотмеченные предложения сохраняют очередь обычных средств, но не становятся фактами.
+  const oldest = shift(date, -84)
+  for (const plan of d.plans) {
+    if (plan.programId !== program.id || plan.start >= date || plan.start < oldest) continue
+    const saved = d.days[plan.start]?.[plan.period ? 'pm' : 'am']
+    if (saved?.short || (saved?.version && saved.version !== plan.id)) continue
+    for (const id of plan.ids) {
+      const p = byId.get(id)
+      if (!p || active(p) || base(p) || plan.productVersions?.[id] !== p.version) continue
+      history.get(id)?.add(plan.start)
+    }
+  }
+  const dates = new Map([...history].map(([id, values]) => [id, [...values].sort()]))
+  const last = (p: Product) => dates.get(p.id)?.at(-1) ?? ''
   const count = (p: Product, day: string) =>
-    (history.get(p.id) ?? []).filter((x) => x <= day && gap(x, day) < 7).length
+    (dates.get(p.id) ?? []).filter((x) => x <= day && gap(x, day) < 7).length
   function remember(p: Product, day: string) {
-    const days = history.get(p.id)
+    const days = dates.get(p.id)
     if (days && !days.includes(day)) days.push(day)
-    if (active(p) && !activeHistory.includes(day)) activeHistory.push(day)
+    if (active(p)) activeHistory.add(day)
   }
   const pause = adaptationPaused(d, date)
   program.end = adaptiveEnd(d, date)!
@@ -216,10 +232,18 @@ export function syncAdaptive(d: Diary, date: string) {
     ]
     const week = Math.floor(gap(program.start, day) / 7)
     const slot = [0, 2, 4].indexOf(gap(program.start, day) % 7)
-    const recentActive = activeHistory.filter((x) => x <= day && gap(x, day) < 7)
+    const recentActive = [...activeHistory].filter((x) => x <= day && gap(x, day) < 7)
+    const evening = d.days[day]?.pm
+    const reserved =
+      evening?.marks.length && !evening.short
+        ? [...evening.marks.filter((m) => m.done).map((m) => m.id), ...evening.plan]
+            .map((id) => get(d, id))
+            .find((p) => active(p) && !evening.marks.some((m) => m.id === p.id && !m.done))
+        : undefined
     // Three spaced slots per week; prioritize the two Celimax products without stacking actives.
     const activeDue =
-      !pause &&
+      reserved ??
+      (!pause &&
       activePool.length &&
       slot >= 0 &&
       recentActive.length < 3 &&
@@ -228,7 +252,7 @@ export function syncAdaptive(d: Diary, date: string) {
             { length: activePool.length },
             (_, i) => activePool[(week * 3 + slot + i) % activePool.length],
           ).find((p) => count(p, day) < limit(p))
-        : undefined
+        : undefined)
     for (const period of [0, 1] as const) {
       const existing = records.get(day + ':' + period)
       const manual = scheduled(d, day, period),
@@ -238,7 +262,12 @@ export function syncAdaptive(d: Diary, date: string) {
         saved?.short ||
         (manual && !manual.programId && (manual.once || !!existing))
       ) {
-        const ids = saved?.marks.filter((m) => m.done).map((m) => m.id) ?? manual?.ids ?? []
+        const ids = saved
+          ? [
+              ...saved.marks.filter((m) => m.done).map((m) => m.id),
+              ...saved.plan.filter((id) => !saved.short && !saved.marks.some((m) => m.id === id)),
+            ]
+          : (manual?.ids ?? [])
         for (const id of ids) {
           const p = get(d, id)
           if (p) {
@@ -261,7 +290,12 @@ export function syncAdaptive(d: Diary, date: string) {
         reasons[p.id] = why ?? explainProduct(p)
       }
       // A newer available non-active item of the same role replaces the older base.
-      const pickBase = (kind: number) => products.filter((p) => p.kind === kind && !active(p)).at(-1)
+      const pickBase = (kind: number) =>
+        products
+          .filter(
+            (p) => p.kind === kind && !active(p) && (kind === 0 || kind === 10 || fitsPeriod(p, period)),
+          )
+          .at(-1)
       add(pickBase(1), 'Подходящее очищение из косметички.')
       add(pickBase(7), 'Подходящее базовое увлажнение из косметички.')
       if (!period) add(pickBase(10), 'Имеющаяся защита от солнца.')

@@ -1,1 +1,15 @@
-{"name":"Дневник ухода","short_name":"Дневник","lang":"ru","id":"./","scope":"./","start_url":"./","display":"standalone","background_color":"#fff6f9","theme_color":"#fff6f9","icons":[{"src":"192.png","sizes":"192x192","type":"image/png"},{"src":"512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
+{
+  "name": "Дневник ухода",
+  "short_name": "Дневник",
+  "lang": "ru",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fff7f7",
+  "theme_color": "#fff7f7",
+  "icons": [
+    { "src": "katya-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "katya-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

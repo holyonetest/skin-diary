@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { Archive, Bell, Download, Heart, Trash2 } from 'lucide-react'
 import { expires, get, local, routine, setPlan } from './model'
 import { Field, Row, Sheet, Toggle, useDiary } from './ui'
-import { pack, unpack, wipe } from './storage'
+import { pack, unpack, wipe, pictureIds } from './storage'
+import { version } from '../package.json'
 import { Bottle } from './Bottle'
 
 function calendarFile(time: string, period: 'утреннего' | 'вечернего' = 'вечернего') {
@@ -135,70 +136,67 @@ function Welcome({ close }: { close: () => void }) {
     </Sheet>
   )
 }
-export function Settings({ close, backup = false }: { close: () => void; backup?: boolean }) {
+export function Settings({
+  close,
+  backup = false,
+  welcome,
+}: {
+  close: () => void
+  backup?: boolean
+  welcome?: () => void
+}) {
   const { d, commit } = useDiary()
-  const [panel, show] = useState(backup ? 'backup' : ''),
+  const [panel, show] = useState(''),
     [form, set] = useState({
-      name: d.name,
+      name: d.name || 'Катя',
       morning: d.morning ?? '08:00',
       evening: d.evening,
-      reminder: d.reminder,
       pause: d.pause,
     }),
-    [msg, tell] = useState('')
+    [msg, tell] = useState(''),
+    [busy, setBusy] = useState(false)
   const update = (patch: Partial<typeof form>) => {
     set({ ...form, ...patch })
     tell('')
   }
   const back = () => show('')
-  if (backup) return <Backup close={close} />
+  const validTimes = !!form.morning && !!form.evening && form.morning < form.evening
+  if (backup) return <Backup close={close} restore />
   return (
     <Sheet title="Настройки" close={close}>
-      <Field label="Имя для приветствия" value={form.name} change={(name) => update({ name })} />
       <Field
-        label="Время утреннего ухода"
-        type="time"
-        value={form.morning}
-        change={(morning) => update({ morning })}
+        label="Имя для приветствия"
+        value={form.name}
+        change={(name) => update({ name })}
+        maxLength={60}
       />
-      <Field
-        label="Время вечернего ухода"
-        type="time"
-        value={form.evening}
-        change={(evening) => update({ evening })}
-      />
-      <h3 className="flex items-center gap-2">
-        <Bell size={20} />
-        Напоминание
-      </h3>
-      <Toggle
-        label="Приостановить напоминания"
-        value={form.pause}
-        change={(pause) => update({ pause })}
-      />
-      <small>
-        Подсказка появляется в открытом дневнике. Фоновая доставка отключена. Для сигнала при закрытом
-        приложении можно импортировать ежедневные события в календарь iPhone.
-      </small>
-      {!form.pause && (
-        <>
-          <button className="soft" onClick={() => calendarFile(form.morning, 'утреннего')}>
-            <Download size={19} /> Утреннее напоминание для календаря
-          </button>
-          <button className="soft" onClick={() => calendarFile(form.evening)}>
-            <Download size={19} />
-            Вечернее напоминание для календаря
-          </button>
-          <small>
-            Файл .ics с ежедневным сигналом. Импортируй его в календарь с поддержкой напоминаний. Пауза и
-            сброс в дневнике не изменяют импортированные события.
-          </small>
-        </>
+      <div className="pair">
+        <Field
+          label="Время утреннего ухода"
+          type="time"
+          value={form.morning}
+          change={(morning) => update({ morning })}
+        />
+        <Field
+          label="Время вечернего ухода"
+          type="time"
+          value={form.evening}
+          change={(evening) => update({ evening })}
+        />
+      </div>
+      {!validTimes && (
+        <small className="problem">Выбери оба времени. Утро должно начинаться раньше вечера.</small>
       )}
+      <Toggle
+        label="Напоминать в дневнике"
+        value={!form.pause}
+        change={(on) => update({ pause: !on })}
+      />
       <button
         className="primary"
-        disabled={!form.evening || !form.morning || form.morning >= form.evening}
+        disabled={busy || !validTimes}
         onClick={async () => {
+          setBusy(true)
           if (
             await commit((data) =>
               Object.assign(data, form, {
@@ -209,22 +207,51 @@ export function Settings({ close, backup = false }: { close: () => void; backup?
             )
           )
             tell('Настройки сохранены')
+          setBusy(false)
         }}
       >
-        Сохранить настройки
+        {busy ? 'Сохраняю…' : 'Сохранить настройки'}
       </button>
       {msg && <small role="status">{msg}</small>}
+      <details className="options">
+        <summary>
+          <Bell size={20} /> Напоминания на iPhone
+        </summary>
+        <div className="stack compact">
+          <small>
+            Чтобы получать сигнал и при закрытом дневнике, добавь событие в календарь iPhone. Оно
+            повторяется ежедневно.
+          </small>
+          <div className="pair">
+            <button
+              disabled={!validTimes}
+              className="soft"
+              onClick={() => calendarFile(form.morning, 'утреннего')}
+            >
+              <Download size={18} /> Утро {form.morning}
+            </button>
+            <button disabled={!validTimes} className="soft" onClick={() => calendarFile(form.evening)}>
+              <Download size={18} /> Вечер {form.evening}
+            </button>
+          </div>
+          <small>Менять время и удалять такие напоминания нужно в самом календаре.</small>
+        </div>
+      </details>
       <Row click={() => show('backup')}>
-        <Archive />
-        Копия и восстановление
+        <Archive size={20} /> Копия и восстановление
       </Row>
+      {welcome && (
+        <Row click={welcome}>
+          <Heart size={20} /> Приветственный экран
+        </Row>
+      )}
       {!!d.cycles.length && (
         <button className="danger" onClick={() => show('cycle')}>
           Удалить ранее сохранённые даты цикла
         </button>
       )}
       <OfflineStatus />
-      <small>Версия 2.0.3</small>
+      <small>Версия {version}</small>
       <small>
         На iPhone открой сайт в Safari и выбери «Поделиться» → «На экран Домой». Храни копию отдельно.
         Данные могут исчезнуть при очистке браузера или нехватке места.
@@ -292,9 +319,10 @@ function OfflineStatus() {
     </small>
   )
 }
-function Backup({ close }: { close: () => void }) {
+function Backup({ close, restore = false }: { close: () => void; restore?: boolean }) {
   const { d, commit } = useDiary()
-  const [photos, images] = useState(false),
+  const [loadingCopy, setMode] = useState(restore),
+    [photos, images] = useState(false),
     [cycle, dates] = useState(false),
     [pass, password] = useState(''),
     [again, repeat] = useState(''),
@@ -331,12 +359,37 @@ function Backup({ close }: { close: () => void }) {
   }
   return (
     <Sheet title="Резервная копия" close={close}>
-      <p>
-        Копия включает настройки, косметичку, планы, записи, заметки и карту. Фото и даты цикла
-        добавляются отдельно.
-      </p>
-      <Toggle label={'Включить фото · ' + d.photos.length} value={photos} change={images} />
-      <Toggle label={'Включить цикл · ' + d.cycles.length} value={cycle} change={dates} />
+      <div className="pair">
+        {['Создать', 'Восстановить'].map((name, i) => (
+          <button
+            key={name}
+            aria-pressed={loadingCopy === !!i}
+            className={loadingCopy === !!i ? 'primary' : 'soft'}
+            disabled={busy}
+            onClick={() => {
+              setMode(!!i)
+              info('')
+              preview(undefined)
+              repeat('')
+              choose(undefined)
+              password('')
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {!loadingCopy && (
+        <>
+          <p>В копию войдут настройки, косметичка, планы и записи.</p>
+          {!!pictureIds(d).length && (
+            <Toggle label={'Включить фото · ' + pictureIds(d).length} value={photos} change={images} />
+          )}
+          {!!d.cycles.length && (
+            <Toggle label={'Включить цикл · ' + d.cycles.length} value={cycle} change={dates} />
+          )}
+        </>
+      )}
       <Field
         label="Пароль для файла"
         type="password"
@@ -346,36 +399,40 @@ function Backup({ close }: { close: () => void }) {
           preview(undefined)
         }}
       />
-      <small>
-        Для новой копии выбери длинный уникальный пароль от 12 символов. Без него восстановление
-        невозможно.
-      </small>
-      <Field label="Повтори пароль для новой копии" type="password" value={again} change={repeat} />
-      {again && again !== pass && <small role="status">Пароли не совпадают</small>}
-      <button
-        disabled={busy || pass.length < 12 || pass !== again}
-        className="primary"
-        onClick={() => run(false)}
-      >
-        <Download />
-        Скачать копию
-      </button>
-      <h3>Восстановление</h3>
-      <small>
-        Введи пароль файла в первом поле и выбери копию. Сначала можно скачать текущий дневник выше.
-      </small>
-      <input
-        aria-label="Выбрать резервную копию"
-        type="file"
-        onChange={(e) => {
-          choose(e.target.files?.[0])
-          preview(undefined)
-          info('')
-        }}
-      />
-      <button className="soft" disabled={busy || !file || !pass} onClick={() => run(true)}>
-        Проверить копию
-      </button>
+      {!loadingCopy ? (
+        <>
+          <small>
+            Для новой копии выбери длинный уникальный пароль от 12 символов. Без него восстановление
+            невозможно.
+          </small>
+          <Field label="Повтори пароль для новой копии" type="password" value={again} change={repeat} />
+          {again && again !== pass && <small role="status">Пароли не совпадают</small>}
+          <button
+            disabled={busy || pass.length < 12 || pass !== again}
+            className="primary"
+            onClick={() => run(false)}
+          >
+            <Download />
+            Скачать копию
+          </button>
+        </>
+      ) : (
+        <>
+          <small>Выбери файл .diary. Сначала покажу, что в нём сохранено.</small>
+          <input
+            aria-label="Выбрать резервную копию"
+            type="file"
+            onChange={(e) => {
+              choose(e.target.files?.[0])
+              preview(undefined)
+              info('')
+            }}
+          />
+          <button className="soft" disabled={busy || !file || !pass} onClick={() => run(true)}>
+            Проверить копию
+          </button>
+        </>
+      )}
       {(msg || busy) && (
         <p role="status" className="hint">
           {busy ? 'Подожди немного…' : msg}
@@ -385,8 +442,8 @@ function Backup({ close }: { close: () => void }) {
         <>
           <b>Копия от {new Date(copy.date).toLocaleString('ru-RU')}</b>
           <p>
-            Дней с записями · {Object.keys(copy.diary.days).length}. Фото · {copy.diary.photos.length}.
-            Дат цикла · {copy.diary.cycles.length}.
+            Дней с записями · {Object.keys(copy.diary.days).length}. Фото ·{' '}
+            {pictureIds(copy.diary).length}. Дат цикла · {copy.diary.cycles.length}.
           </p>
           <p>Все текущие данные заменятся содержимым файла, включая фотографии и цикл.</p>
           <button
@@ -395,10 +452,23 @@ function Backup({ close }: { close: () => void }) {
             onClick={async () => {
               wait(true)
               if (
-                await commit((data) => Object.assign(data, { reminder: undefined }, copy.diary), {
-                  replace: true,
-                  put: copy.put,
-                })
+                await commit(
+                  (data) =>
+                    Object.assign(
+                      data,
+                      {
+                        reminder: undefined,
+                        morning: undefined,
+                        careResumedOn: undefined,
+                        photoReminder: undefined,
+                      },
+                      copy.diary,
+                    ),
+                  {
+                    replace: true,
+                    put: copy.put,
+                  },
+                )
               )
                 location.reload()
               else wait(false)

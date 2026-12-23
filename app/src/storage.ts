@@ -89,6 +89,10 @@ export async function picture(id: string): Promise<Picture> {
   const jpeg = (a: ArrayBuffer) => new Blob([a], { type: 'image/jpeg' })
   return { full: jpeg(data.full), thumb: jpeg(data.thumb) }
 }
+export async function thumbnail(id: string) {
+  const image = await (await db()).get('media', id)
+  return image?.thumb ? new Blob([image.thumb], { type: 'image/jpeg' }) : undefined
+}
 async function decode(blob: Blob) {
   const img = new Image(),
     url = URL.createObjectURL(blob)
@@ -139,15 +143,21 @@ export async function pack(d: Diary, password: string, photos: boolean, cycle: b
     diary.cycles = []
     diary.cycle = false
   }
-  if (!photos) diary.photos = []
+  if (!photos) {
+    diary.photos = []
+    for (const product of diary.products) delete product.imageId
+  }
   const images: Record<string, string> = {}
-  for (const p of diary.photos)
-    images[p.id] = base64url.encode(new Uint8Array(await (await picture(p.id)).full.arrayBuffer()))
+  for (const id of pictureIds(diary))
+    images[id] = base64url.encode(new Uint8Array(await (await picture(id)).full.arrayBuffer()))
   const bytes = utf.encode(JSON.stringify({ date: new Date().toISOString(), diary, images }))
   return new CompactEncrypt(bytes)
     .setProtectedHeader({ alg, enc, typ: 'diary-v2' })
     .setKeyManagementParameters({ p2c: iterations })
     .encrypt(utf.encode(password))
+}
+export function pictureIds(d: Diary) {
+  return [...d.photos.map((p) => p.id), ...d.products.flatMap((p) => (p.imageId ? [p.imageId] : []))]
 }
 export function validate(d: Diary, images: Record<string, string>) {
   function check(value: boolean) {
@@ -156,7 +166,12 @@ export function validate(d: Diary, images: Record<string, string>) {
   for (const list of [d.photos, d.spots, d.products, d.plans, d.programs])
     check(new Set(list.map((x) => x.id)).size === list.length)
 
-  check(d.photos.length === Object.keys(images).length && d.photos.every((p) => !!images[p.id]))
+  const ids = pictureIds(d)
+  check(
+    new Set(ids).size === ids.length &&
+      ids.length === Object.keys(images).length &&
+      ids.every((id) => !!images[id]),
+  )
   check(d.spots.every((s) => events(s).length > 0))
   check(d.products.every((p) => !placeholder(p.id)))
   for (const p of original)

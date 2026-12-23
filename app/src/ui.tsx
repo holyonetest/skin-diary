@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  type ReactNode,
+  type PointerEvent,
+} from 'react'
 import { X, ChevronRight, Sun, Moon } from 'lucide-react'
 import { names, type Period, type Diary } from './model'
 import type { MediaChange } from './storage'
@@ -9,7 +17,8 @@ export const Context = createContext<{
   today: string
   error: string
   settings: (backup?: boolean) => void
-  openDay: (date: string) => void
+  openDay: (date: string, period?: Period) => void
+  openCatalog: () => void
 }>(null!)
 export const useDiary = () => useContext(Context)
 export function Sheet({
@@ -23,6 +32,7 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const exit = useRef<Animation | null>(null)
+  const drag = useRef<{ id: number; start: number; y: number; time: number; speed: number } | null>(null)
   const { error } = useDiary()
   useEffect(() => {
     const el = ref.current!
@@ -47,11 +57,59 @@ export function Sheet({
     exit.current = el.animate(
       [
         { transform: style.transform, opacity: style.opacity },
-        { transform: 'translateY(36px)', opacity: 0 },
+        { transform: 'translateY(100%)', opacity: 0.6 },
       ],
-      { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' },
+      { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' },
     )
     exit.current.finished.then(close, () => {})
+  }
+  function grab(e: PointerEvent<HTMLElement>) {
+    const el = ref.current
+    if (
+      !el ||
+      !e.isPrimary ||
+      e.button !== 0 ||
+      exit.current ||
+      (e.target as HTMLElement).closest('button') ||
+      matchMedia('(min-width: 700px)').matches
+    )
+      return
+    const position = new DOMMatrixReadOnly(
+      getComputedStyle(el).transform === 'none' ? undefined : getComputedStyle(el).transform,
+    ).m42
+    el.style.animation = 'none'
+    el.style.transition = 'none'
+    el.style.transform = 'translateY(' + position + 'px)'
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = {
+      id: e.pointerId,
+      start: e.clientY - position,
+      y: e.clientY,
+      time: e.timeStamp,
+      speed: 0,
+    }
+  }
+  function move(e: PointerEvent<HTMLElement>) {
+    const track = drag.current
+    if (!track || track.id !== e.pointerId) return
+    const distance = e.clientY - track.start
+    track.speed = (e.clientY - track.y) / Math.max(1, e.timeStamp - track.time)
+    track.time = e.timeStamp
+    track.y = e.clientY
+    ref.current!.style.transform = 'translateY(' + (distance < 0 ? distance * 0.12 : distance) + 'px)'
+  }
+  function release(e: PointerEvent<HTMLElement>) {
+    const track = drag.current
+    const el = ref.current
+    if (!el || !track || track.id !== e.pointerId) return
+    drag.current = null
+    const distance = track.y - track.start
+    const flick = distance > 18 && e.timeStamp - track.time < 80 && track.speed > 0.55
+    if (e.type === 'pointerup' && (flick || distance > Math.min(140, el.offsetHeight * 0.4))) dismiss()
+    else {
+      el.style.transition = 'transform 240ms var(--ease-drawer)'
+      el.style.transform = 'translateY(0)'
+    }
   }
   return (
     <dialog
@@ -66,7 +124,14 @@ export function Sheet({
       }}
     >
       <div className="sheet">
-        <header className="flex items-center justify-between">
+        <header
+          className="flex items-center justify-between"
+          onPointerDown={grab}
+          onPointerMove={move}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onLostPointerCapture={release}
+        >
           <h2>{title}</h2>
           <button className="icon" aria-label="Закрыть" onClick={dismiss}>
             <X />
@@ -175,6 +240,8 @@ export function Field({
   max,
   min,
   placeholder,
+  step,
+  maxLength = 500,
 }: {
   label: string
   value?: string | number
@@ -183,6 +250,8 @@ export function Field({
   max?: string
   min?: string
   placeholder?: string
+  step?: string
+  maxLength?: number
 }) {
   const id = useId()
   return (
@@ -197,7 +266,8 @@ export function Field({
         max={max}
         placeholder={placeholder}
         autoComplete={type === 'password' ? 'new-password' : 'off'}
-        maxLength={500}
+        step={step}
+        maxLength={maxLength}
       />
     </label>
   )

@@ -34,6 +34,19 @@ const add = (d, program, product, date = today) => {
   syncAdaptive(d, date)
 }
 
+test('ежедневный пересчёт без отметок сохраняет чередование и не создаёт фактов', () => {
+  const d = initial()
+  startAdaptive(d, today, d.products.filter((p) => p.kind !== 11).map((p) => p.id))
+  const plan = (date) => [0, 1].map((period) => [...routine(d, date, period).shown])
+  const dates = Array.from({ length: 28 }, (_, n) => shift(today, n))
+  const expected = dates.map(plan)
+  for (const [i, date] of dates.entries()) {
+    syncAdaptive(d, date)
+    assert.deepEqual(plan(date), expected[i], date)
+  }
+  assert.equal(Object.keys(d.days).length, 0)
+})
+
 test('все имеющиеся проверенные средства сразу распределяются по ролям и дням, без знакомств', () => {
   const d = initial(),
     program = startAdaptive(
