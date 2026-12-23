@@ -38,7 +38,9 @@ test('автоматический уход без знакомства, про�
   await button(page, 'Следующая неделя').click()
   await page.locator('.week-grid button').filter({ hasText: '16' }).click()
   await page.getByRole('button', { name: /Вечер ·/ }).click()
-  await expect(page.locator('.clean-step').filter({ hasText: 'epii' })).toBeVisible()
+  await expect(
+    page.locator('.clean-step').filter({ hasText: 'Retinal Shot Tightening Dual Cream' }),
+  ).toHaveCount(0)
   await button(page, 'Сегодня').first().click()
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready

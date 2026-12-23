@@ -42,9 +42,9 @@ test('все имеющиеся проверенные средства сраз
       d.products.map((p) => p.id),
     )
   assert.equal(program.introductions, undefined)
-  assert.deepEqual(routine(d, today, 0).shown, ['P01', 'P05'])
+  assert.ok(routine(d, today, 0).shown.includes('P01'))
   assert.deepEqual(routine(d, today, 1).shown, ['P01', 'P12', 'P05'])
-  const week = Array.from({ length: 7 }, (_, i) => [
+  const week = Array.from({ length: 14 }, (_, i) => [
     routine(d, shift(today, i), 0).shown,
     routine(d, shift(today, i), 1).shown,
   ]).flat(2)
@@ -52,12 +52,13 @@ test('все имеющиеся проверенные средства сраз
   assert.ok(!week.includes('P13'))
   assert.ok(week.includes('P12'))
   apply(d, today, 0, 'P01')
-  setIncluded(d, ['P07'], false, today)
+  assert.ok(routine(d, today, 0).shown.includes('P06'))
+  setIncluded(d, ['P06'], false, today)
   syncAdaptive(d, today)
-  assert.ok(!routine(d, today, 0).shown.includes('P07'))
+  assert.ok(!routine(d, today, 0).shown.includes('P06'))
   assert.ok(routine(d, today, 0).state.marks.some((m) => m.id === 'P01' && m.done))
   apply(d, today, 1, 'P12', false)
-  assert.ok(routine(d, shift(today, 1), 1).shown.includes('P08'))
+  assert.ok(!routine(d, shift(today, 1), 1).shown.some((id) => active(get(d, id))))
   assert.equal(routine(d, today, 1).state.marks[0].done, false)
   validate(schema.parse(d), {})
 })
@@ -83,7 +84,7 @@ test('новый базовый крем сразу замещает стары�
   assert.ok(routine(d, today, 0).state.marks.some((m) => m.id === id && m.done))
 })
 
-test('ретиноиды и отшелушивание планируются автоматически по отдельным неделям при наличии SPF', () => {
+test('активы распределены до трёх раз в неделю с интервалами и приоритетом Celimax', () => {
   const d = initial(),
     program = startAdaptive(
       d,
@@ -101,22 +102,36 @@ test('ретиноиды и отшелушивание планируются а
   })
   assert.ok(routine(d, today, 0).shown.includes(id))
   const ids = []
+  const dates = new Map()
   for (let i = 0; i < 42; i++) {
     const am = routine(d, shift(today, i), 0).shown,
       pm = routine(d, shift(today, i), 1).shown
     const activeIds = pm.filter((id) => active(get(d, id)))
     assert.ok(!am.some((id) => active(get(d, id))))
-    assert.equal(activeIds.length, i % 7 === 0 ? 1 : 0)
-    if (activeIds.length) ids.push(activeIds[0])
+    assert.equal(activeIds.length, [0, 2, 4].includes(i % 7) ? 1 : 0)
+    if (activeIds.length) {
+      const activeId = activeIds[0]
+      ids.push(activeId)
+      dates.set(activeId, [...(dates.get(activeId) ?? []), i])
+    }
   }
-  assert.deepEqual(ids, ['P12', 'P18', 'P03', 'P15', 'P14', 'P04'])
+  assert.ok(ids.filter((id) => id === 'P12').length >= 4)
+  assert.ok(ids.filter((id) => id === 'P03').length >= 4)
+  for (const id of ['P04', 'P14', 'P15', 'P18']) assert.ok(ids.includes(id))
+  for (const [id, occurrences] of dates) {
+    const maxGap = ['P03', 'P12'].includes(id) ? 10 : 19
+    assert.ok(
+      occurrences.slice(1).every((day, i) => day - occurrences[i] <= maxGap),
+      id,
+    )
+  }
   apply(d, today, 1, 'P12')
   d.days[shift(today, 1)] = { skin: { feel: [5] } }
   syncAdaptive(d, shift(today, 1))
   assert.ok(!routine(d, shift(today, 7), 1).shown.some((id) => active(get(d, id))))
   d.careResumedOn = shift(today, 2)
   syncAdaptive(d, shift(today, 2))
-  assert.ok(routine(d, shift(today, 7), 1).shown.includes('P18'))
+  assert.ok(routine(d, shift(today, 7), 1).shown.some((id) => active(get(d, id))))
   assert.deepEqual(d.days[shift(today, 1)].skin.feel, [5])
   validate(schema.parse(d), {})
 })

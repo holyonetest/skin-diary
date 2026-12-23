@@ -21,7 +21,7 @@ import {
 import { availableProduct, explainProduct } from './program.ts'
 
 const ordinaryOrder = ['P08', 'P07', 'P11', 'P17', 'P09', 'P16', 'P10', 'P02', 'P06']
-const activeOrder = ['P12', 'P18', 'P03', 'P15', 'P14', 'P04']
+const activeOrder = ['P12', 'P18', 'P03', 'P15', 'P12', 'P14', 'P03', 'P04']
 const horizon = 28
 const custom = (p: Product) => !/^P\d\d$/.test(p.id)
 export const containsRetinoid = (inci: string) =>
@@ -35,7 +35,20 @@ export function periodOf(p: Product): Period {
 }
 const special = (p: Product) => [5, 9].includes(p.kind) || p.id === 'P17'
 const limit = (p: Product) =>
-  Math.min(p.weeklyLimit ?? 7, active(p) || special(p) ? 1 : p.kind === 8 ? 2 : 3)
+  Math.min(
+    p.weeklyLimit ?? 7,
+    active(p)
+      ? ['P12', 'P03'].includes(p.id)
+        ? 2
+        : 1
+      : p.id === 'P17'
+        ? 2
+        : special(p)
+          ? 1
+          : p.kind === 8
+            ? 2
+            : 3,
+  )
 const rank = (p: Product, order: string[]) => {
   const i = order.indexOf(p.id)
   return i < 0 ? 99 : i
@@ -155,7 +168,7 @@ export function migrateAdaptive(d: Diary, date: string) {
 export function syncAdaptive(d: Diary, date: string) {
   const program = currentProgram(d, date)
   if (program?.mode !== 'adaptive') return
-  program.strategy = 'conditional'
+  program.strategy = 'regular'
   // All items in the user's collection are already checked by the user. Keep historical introduction records only for old backups.
   delete program.activeChoice
   const collection = d.products.filter((p) => program.available.includes(p.id))
@@ -196,17 +209,25 @@ export function syncAdaptive(d: Diary, date: string) {
     const day = shift(date, offset),
       selectedForDay: Product[] = []
     const products = collection.filter((p) => !blockReason(d, program, p, day))
-    const activePool = products
-      .filter(active)
-      .sort((a, b) => rank(a, activeOrder) - rank(b, activeOrder))
+    const activeProducts = products.filter(active)
+    const activePool = [
+      ...activeOrder.flatMap((id) => activeProducts.filter((p) => p.id === id)),
+      ...activeProducts.filter((p) => !activeOrder.includes(p.id)),
+    ]
     const week = Math.floor(gap(program.start, day) / 7)
-    // One preassigned active evening in each seven-day block. A missed evening stays missed.
+    const slot = [0, 2, 4].indexOf(gap(program.start, day) % 7)
+    const recentActive = activeHistory.filter((x) => x <= day && gap(x, day) < 7)
+    // Three spaced slots per week; prioritize the two Celimax products without stacking actives.
     const activeDue =
       !pause &&
       activePool.length &&
-      gap(program.start, day) % 7 === 0 &&
-      !activeHistory.some((x) => x <= day && gap(x, day) < 7)
-        ? activePool[week % activePool.length]
+      slot >= 0 &&
+      recentActive.length < 3 &&
+      !recentActive.some((x) => gap(x, day) < 2)
+        ? Array.from(
+            { length: activePool.length },
+            (_, i) => activePool[(week * 3 + slot + i) % activePool.length],
+          ).find((p) => count(p, day) < limit(p))
         : undefined
     for (const period of [0, 1] as const) {
       const existing = records.get(day + ':' + period)
@@ -254,16 +275,19 @@ export function syncAdaptive(d: Diary, date: string) {
         )
           add(
             activeDue,
-            'Отдельный активный вечер. Только при ежедневной солнцезащите SPF 30+; без неё пропусти этот шаг. Остальные активы распределены по другим неделям.',
+            'Отдельный активный вечер. Только при ежедневной солнцезащите SPF 30+; без неё пропусти этот шаг. Остальные активы распределены по другим вечерам.',
           )
-      } else if (!pause && ![2, 6].includes(gap(program.start, day) % 7)) {
+      }
+      if ((!activeDue || !period) && !pause && gap(program.start, day) % 7 !== 6) {
         const ordinary = products
           .filter(
             (p) =>
               !base(p) &&
               !active(p) &&
               p.kind !== 10 &&
-              periodOf(p) === period &&
+              (periodOf(p) === period || (!period && ['P08', 'P11'].includes(p.id))) &&
+              (!activeDue || !['P07', 'P02'].includes(p.id)) &&
+              (activeDue?.id !== 'P15' || p.id !== 'P06') &&
               count(p, day) < limit(p) &&
               last(p) !== day &&
               (!last(p) || gap(last(p), day) >= 2) &&

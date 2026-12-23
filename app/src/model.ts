@@ -204,7 +204,7 @@ const program = z.strictObject({
   familiarKinds: z.record(pid, idx(kinds.length - 1)).optional(),
   trial: pid.optional(),
   mode: z.enum(['rotation', 'adaptive']).optional(),
-  strategy: z.enum(['automatic', 'conditional']).optional(),
+  strategy: z.enum(['automatic', 'conditional', 'regular']).optional(),
   activeChoice: z
     .strictObject({
       id: pid,
@@ -714,10 +714,17 @@ export function routine(d: Diary, date: string, period: Period) {
       (governing &&
       active(p) &&
       ((governing.mode !== 'adaptive' && !governing.activeChoice?.ready && !intro?.approved) ||
+        (governing.mode === 'adaptive' &&
+          Object.entries(d.days).filter(
+            ([day, row]) =>
+              day < date &&
+              gap(day, date) < 7 &&
+              [row.am, row.pm].some((s) => s?.marks.some((m) => m.done && active(get(d, m.id)))),
+          ).length >= 3) ||
         Object.entries(d.days).some(
           ([day, row]) =>
             (day < date &&
-              gap(day, date) < (governing.mode === 'adaptive' ? 7 : 3) &&
+              gap(day, date) < (governing.mode === 'adaptive' ? 2 : 3) &&
               [row.am, row.pm].some((s) => s?.marks.some((m) => m.done && active(get(d, m.id))))) ||
             (governing.mode === 'adaptive' &&
               day === date &&
