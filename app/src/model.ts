@@ -90,6 +90,8 @@ const product = z.strictObject({
   note: text,
   retinoid: z.boolean(),
   seconds: idx(43200),
+  weeklyLimit: z.int().min(1).max(7).optional(),
+  preferredPeriod: idx(1).optional(),
 })
 export type Product = z.infer<typeof product>
 export function blank(id: string): Product {
@@ -201,7 +203,8 @@ const program = z.strictObject({
   familiarVersions: z.record(pid, text).optional(),
   familiarKinds: z.record(pid, idx(kinds.length - 1)).optional(),
   trial: pid.optional(),
-  mode: z.literal('rotation').optional(),
+  mode: z.enum(['rotation', 'adaptive']).optional(),
+  strategy: z.literal('automatic').optional(),
   activeChoice: z
     .strictObject({
       id: pid,
@@ -246,6 +249,7 @@ export const schema = z.preprocess(
     name: text,
     started: z.boolean(),
     evening: time,
+    morning: time.optional(),
     reminder: time.optional(),
     pause: z.boolean(),
     photoReminder: z.boolean().optional(),
@@ -283,6 +287,7 @@ export function initial(): Diary {
     name: '',
     started: false,
     evening: '18:00',
+    morning: '08:00',
     pause: false,
     cycle: false,
     cycles: [],
@@ -398,7 +403,9 @@ export function recordIntroductionFeedback(
   result: 'comfortable' | 'discomfort',
 ) {
   const program = currentProgram(d, date),
-    intro = program?.introductions?.find((i) => i.id === id)
+    intro = program?.introductions?.find(
+      (i) => i.id === id && (program.mode !== 'adaptive' || i.version === get(d, id).version),
+    )
   if (
     !program ||
     program.id !== programId ||
@@ -595,7 +602,9 @@ export function scheduled(d: Diary, date: string, period: Period) {
     .filter((p) => !p.once)
     .sort((a, b) => a.start.localeCompare(b.start))
     .at(-1)
-  const trial = recurring?.programId && [...plans].reverse().find((p) => p.once && p.programId)
+  const trial =
+    (program?.mode === 'adaptive' || recurring?.programId) &&
+    [...plans].reverse().find((p) => p.once && p.programId)
   return manual ?? (trial || recurring)
 }
 export function routine(d: Diary, date: string, period: Period) {
@@ -606,6 +615,7 @@ export function routine(d: Diary, date: string, period: Period) {
   const program = selectedPlan?.programId
     ? d.programs.find((p) => p.id === selectedPlan.programId)
     : undefined
+  const liveProgram = currentProgram(d, date)
   const history = date < local()
   const marks = saved?.marks ?? []
   const actual = marks.filter((m) => m.done).map((m) => get(d, m.id))
@@ -618,7 +628,16 @@ export function routine(d: Diary, date: string, period: Period) {
   if (period && row?.skin?.makeup && !raw.some((id) => get(d, id).kind === 0)) {
     const remover =
       !history &&
-      program?.familiar
+      program &&
+      (program?.mode === 'adaptive'
+        ? [
+            ...program.familiar,
+            ...(program.introductions ?? [])
+              .filter((i) => i.approved && i.approved <= date && get(d, i.id).version === i.version)
+              .map((i) => i.id),
+          ]
+        : program.familiar
+      )
         .map((id) => get(d, id))
         .find(
           (p) =>
@@ -635,7 +654,8 @@ export function routine(d: Diary, date: string, period: Period) {
   }
   for (const id of raw) {
     const p = get(d, id)
-    const intro = program?.introductions?.find((i) => i.id === id)
+    const intro =
+      program?.mode === 'adaptive' ? undefined : program?.introductions?.find((i) => i.id === id)
     if (intro && (!intro.approved || intro.approved > date) && !marks.some((m) => m.id === id)) {
       const restriction = reason(d, date, period, p, seen)
       if (!restriction && intro.version === p.version && intro.kind === p.kind) pending.push(id)
@@ -653,6 +673,12 @@ export function routine(d: Diary, date: string, period: Period) {
         selectedPlan.productVersions[id] !== p.version)
     const why =
       reason(d, date, period, p, seen) ||
+      (program &&
+      liveProgram?.mode === 'adaptive' &&
+      !placeholder(id) &&
+      !liveProgram.available.includes(id)
+        ? 'Убрано из ухода.'
+        : '') ||
       (intro && introductionNeedsReview(d, intro, date)
         ? 'После недавнего применения записан дискомфорт. Уточни переносимость в карточке знакомства.'
         : '') ||
@@ -662,19 +688,37 @@ export function routine(d: Diary, date: string, period: Period) {
       (program?.mode === 'rotation' && ['P09', 'P17'].includes(p.id) && !p.seconds
         ? 'Укажи длительность по инструкции в карточке средства.'
         : '') ||
-      (program && ((active(p) && !selectedActive(program, p)) || changed)
-        ? 'Сведения или роль средства требуют повторного подтверждения. Пересобери программу.'
+      (program && ((active(p) && program.mode !== 'adaptive' && !selectedActive(program, p)) || changed)
+        ? program.mode === 'adaptive'
+          ? 'Сведения о средстве изменились. Новый шаг будет учтён в следующих периодах.'
+          : 'Сведения или роль средства требуют повторного подтверждения. Пересобери программу.'
         : '') ||
       (program &&
       active(p) &&
-      ((!program.activeChoice?.ready && !intro?.approved) ||
+      ((program.mode !== 'adaptive' && !program.activeChoice?.ready && !intro?.approved) ||
+        (program.mode === 'adaptive' &&
+          !program.familiar.some((code) => {
+            const spf = get(d, code)
+            return (
+              spf.kind === 10 &&
+              !active(spf) &&
+              program.available.includes(code) &&
+              program.familiarVersions?.[code] === spf.version &&
+              !reason(d, date, 0, spf, [])
+            )
+          })) ||
         Object.entries(d.days).some(
           ([day, row]) =>
-            day < date &&
-            gap(day, date) < 3 &&
-            [row.am, row.pm].some((s) => s?.marks.some((m) => m.done && active(get(d, m.id)))),
+            (day < date &&
+              gap(day, date) < (program.mode === 'adaptive' ? 7 : 3) &&
+              [row.am, row.pm].some((s) => s?.marks.some((m) => m.done && active(get(d, m.id))))) ||
+            (program.mode === 'adaptive' &&
+              day === date &&
+              row[period ? 'am' : 'pm']?.marks.some((m) => m.done && active(get(d, m.id)))),
         ))
-        ? 'Активный вечер отложен: требуется подтверждение или восстановительный промежуток после предыдущего актива.'
+        ? program.mode === 'adaptive'
+          ? 'Активный вечер отложен: нужна солнцезащита и интервал после предыдущего актива.'
+          : 'Активный вечер отложен: требуется подтверждение или восстановительный промежуток после предыдущего актива.'
         : '') ||
       (program && !base(p) && p.kind !== 10 && adaptationPaused(d, date)
         ? 'Дополнение на паузе из-за последней записи о дискомфорте.'
@@ -767,7 +811,14 @@ export function changeMark(s: Session, id: string, done?: boolean, productVersio
       productVersion: productVersion ?? s.productVersions?.[id],
     })
 }
-export function setPlan(d: Diary, date: string, period: Period, once: boolean, items: string[]) {
+export function setPlan(
+  d: Diary,
+  date: string,
+  period: Period,
+  once: boolean,
+  items: string[],
+  markInUse = true,
+) {
   const ids = [...items].sort((a, b) => stepOrder(get(d, a)) - stepOrder(get(d, b)))
   const id = crypto.randomUUID()
   d.plans.push({
@@ -791,7 +842,7 @@ export function setPlan(d: Diary, date: string, period: Period, once: boolean, i
       ),
     }
   }
-  for (const code of ids) if (!placeholder(code)) get(d, code).status = 'В уходе'
+  if (markInUse) for (const code of ids) if (!placeholder(code)) get(d, code).status = 'В уходе'
 }
 export function retire(d: Diary, id: string, date: string) {
   for (const period of [0, 1] as const) {
@@ -808,6 +859,7 @@ export function retire(d: Diary, id: string, date: string) {
         period,
         false,
         baseline.ids.filter((x) => x !== id),
+        false,
       )
     if (existing?.once && !existing.programId && existing.ids.includes(id))
       setPlan(
@@ -816,6 +868,7 @@ export function retire(d: Diary, id: string, date: string) {
         period,
         true,
         existing.ids.filter((x) => x !== id),
+        false,
       )
     if (
       current &&
@@ -826,6 +879,48 @@ export function retire(d: Diary, id: string, date: string) {
     for (const p of d.plans)
       if (!p.programId && p.start > date && p.period === period) p.ids = p.ids.filter((x) => x !== id)
   }
+}
+export function saveProduct(d: Diary, product: Product, date: string) {
+  const index = d.products.findIndex((p) => p.id === product.id)
+  const previous = d.products[index]
+  const status = product.remaining === 0 ? 'Закончились' : product.status
+  const changes = [...(previous?.changes ?? product.changes ?? [])]
+  if (!previous || previous.status !== status) changes.push({ date, status })
+  const stored = { ...product, status, changes }
+  if (previous) d.products[index] = stored
+  else d.products.push(stored)
+  const expiry = expires(stored)
+  if (
+    status === 'Закончились' ||
+    status === 'Отложены' ||
+    (expiry && expiry < date) ||
+    (previous && ((!active(previous) && active(stored)) || previous.kind !== stored.kind))
+  )
+    retire(d, stored.id, date)
+  return stored
+}
+export function setCollectionStatus(
+  d: Diary,
+  ids: readonly string[],
+  status: 'В уходе' | 'Отложены',
+  date: string,
+) {
+  const selected = new Set(ids)
+  const blocked: string[] = []
+  let changed = 0
+  for (const product of d.products) {
+    if (!selected.has(product.id)) continue
+    const expiry = expires(product)
+    if (status === 'В уходе' && (product.remaining === 0 || (expiry && expiry < date))) {
+      blocked.push(product.id)
+      continue
+    }
+    if (product.status === status || (status === 'Отложены' && product.status === 'Закончились'))
+      continue
+    saveProduct(d, { ...product, status }, date)
+    changed++
+  }
+  return { changed, blocked }
 }
 export function events(s: Spot) {
   return Object.entries(s.events).sort(([a], [b]) => a.localeCompare(b))

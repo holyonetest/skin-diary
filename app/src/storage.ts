@@ -3,7 +3,10 @@ import { CompactEncrypt, compactDecrypt, base64url } from 'jose'
 import { z } from 'zod'
 import { initial, original, placeholder, schema, events, gap, type Diary } from './model.ts'
 
-const dbName = typeof location !== 'undefined' && location.pathname.startsWith('/skin-diary/') ? 'skin-diary-pages' : 'skin-diary'
+const dbName =
+  typeof location !== 'undefined' && location.pathname.startsWith('/skin-diary/')
+    ? 'skin-diary-pages'
+    : 'skin-diary'
 const connect = () =>
   openDB(dbName, 1, {
     upgrade(db) {
@@ -169,6 +172,20 @@ export function validate(d: Diary, images: Record<string, string>) {
         p.familiar.every((id) => p.available.includes(id)),
     )
     check(!p.trial || p.available.includes(p.trial))
+    if (p.mode === 'adaptive') {
+      const dated = d.plans.filter((plan) => plan.programId === p.id)
+      check(dated.every((plan) => plan.once && plan.start >= p.start))
+      check(new Set(dated.map((plan) => plan.start + ':' + plan.period)).size === dated.length)
+      check(
+        (p.introductions ?? []).every(
+          (i) =>
+            (p.available.includes(i.id) || (!!i.approved && valid(i.id))) &&
+            i.first >= i.testStart &&
+            (!i.approved || i.approved >= i.first),
+        ),
+      )
+      continue
+    }
     const recurring = d.plans.filter((plan) => plan.programId === p.id && !plan.once)
     check(
       recurring.length === 14 &&

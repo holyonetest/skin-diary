@@ -7,6 +7,7 @@ import {
   Timer,
   ChevronDown,
   LayoutGrid,
+  ListChecks,
   List as ListIcon,
 } from 'lucide-react'
 import {
@@ -23,8 +24,9 @@ import {
   names,
   placeholder,
   reason,
-  retire,
   routine,
+  saveProduct,
+  setCollectionStatus,
   setPlan,
   statuses,
   symptoms,
@@ -35,19 +37,25 @@ import { Sheet, Choices, Field, Note, PeriodSwitch, Toggle, useDiary } from './u
 import { Bottle } from './Bottle'
 import { exclusion, nextUse, replacementOptions, role, upcomingUses } from './program'
 import { ProgramSheet } from './ProgramWizard'
-import { ProductObservations } from './Analysis'
 export function List({
   items,
   choose,
   selected = [],
-  schedule,
   collectionView,
+  selection,
 }: {
   items: Product[]
   choose: (p: Product) => void
   selected?: string[]
-  schedule?: ReturnType<typeof upcomingUses>
   collectionView?: 'shelf' | 'list'
+  selection?: {
+    saving: boolean
+    message: string
+    toggleAll: (ids: string[]) => void
+    clear: () => void
+    finish: () => void
+    apply: (status: 'В уходе' | 'Отложены') => void
+  }
 }) {
   const [query, search] = useState('')
   const filtered = items.filter((p) =>
@@ -65,28 +73,93 @@ export function List({
           onChange={(e) => search(e.target.value)}
         />
       </label>
+      {selection && (
+        <div className="collection-bulk" aria-label="Выбор средств" role="group">
+          <div className="bulk-heading">
+            <b role="status">Выбрано: {selected.length}</b>
+            <button className="link" disabled={selection.saving} onClick={selection.finish}>
+              Готово
+            </button>
+          </div>
+          <div className="bulk-options">
+            <button
+              className="link"
+              disabled={selection.saving || !filtered.length}
+              onClick={() => selection.toggleAll(filtered.map((p) => p.id))}
+            >
+              {filtered.length && filtered.every((p) => selected.includes(p.id))
+                ? 'Снять выбор показанных'
+                : 'Выбрать всё показанное'}
+            </button>
+            {!!selected.length && (
+              <button className="link" disabled={selection.saving} onClick={selection.clear}>
+                Очистить
+              </button>
+            )}
+          </div>
+          <div className="bulk-actions">
+            <button
+              className="primary"
+              disabled={selection.saving || !selected.length}
+              onClick={() => selection.apply('В уходе')}
+            >
+              Использую
+            </button>
+            <button
+              className="soft"
+              disabled={selection.saving || !selected.length}
+              onClick={() => selection.apply('Отложены')}
+            >
+              Не использую
+            </button>
+          </div>
+          {selection.message && (
+            <small className="bulk-message" role="status">
+              {selection.message}
+            </small>
+          )}
+        </div>
+      )}
       <div className={'card list' + (collectionView ? ' collection-list ' + collectionView : '')}>
         {filtered.map((p) => (
-          <button key={p.id} onClick={() => choose(p)} className="product">
+          <button
+            key={p.id}
+            onClick={() => choose(p)}
+            className={'product' + (selection && selected.includes(p.id) ? ' bulk-selected' : '')}
+            aria-pressed={selection ? selected.includes(p.id) : undefined}
+            disabled={selection?.saving}
+          >
             <Bottle p={p} />
             <span className="grow">
               {p.name}
-              <small>
-                {label(p)} · {p.status}
-              </small>
-              {schedule && (
-                <small className="product-role">
-                  {role(p)}
-                  {schedule.has(p.id)
-                    ? ' · ' +
-                      display(schedule.get(p.id)!.date) +
-                      ', ' +
-                      names[schedule.get(p.id)!.period].toLowerCase()
-                    : ''}
+              {collectionView ? (
+                <>
+                  <small>{label(p)}</small>
+                  <span
+                    className={'collection-status' + (p.status === 'В уходе' ? ' status-in-use' : '')}
+                  >
+                    {p.status === 'В уходе'
+                      ? 'Использую'
+                      : p.status === 'Отложены'
+                        ? 'Не использую'
+                        : p.status}
+                  </span>
+                </>
+              ) : (
+                <small>
+                  {label(p)} · {p.status}
                 </small>
               )}
             </span>
-            {selected.includes(p.id) ? <Check /> : <ChevronRight size={19} />}
+            {selection ? (
+              <span className="selection-mark" aria-hidden="true">
+                {selected.includes(p.id) && <Check size={18} />}
+              </span>
+            ) : selected.includes(p.id) ? (
+              <Check />
+            ) : (
+              <ChevronRight size={19} />
+            )}
           </button>
         ))}
         {!filtered.length && <p>Здесь пока нет средств. Попробуй другой фильтр.</p>}
@@ -95,12 +168,16 @@ export function List({
   )
 }
 export function Catalog() {
-  const { d, today } = useDiary()
+  const { d, today, commit } = useDiary()
   const [filter, set] = useState(0),
     [item, edit] = useState<Product>(),
     [roleFilter, setRole] = useState(''),
     [opened, open] = useState(true),
-    [view, setView] = useState<'shelf' | 'list'>('shelf')
+    [view, setView] = useState<'shelf' | 'list'>('shelf'),
+    [selecting, setSelecting] = useState(false),
+    [selected, setSelected] = useState<string[]>([]),
+    [saving, setSaving] = useState(false),
+    [message, setMessage] = useState('')
   const schedule = upcomingUses(d, today)
   const featured = d.products
     .filter((p) => p.status !== 'Закончились' && p.status !== 'Отложены')
@@ -108,6 +185,44 @@ export function Catalog() {
       (schedule.get(a.id)?.date ?? '9999').localeCompare(schedule.get(b.id)?.date ?? '9999'),
     )
     .slice(0, 3)
+  function choose(p: Product) {
+    if (!selecting) edit(p)
+    else if (!saving) {
+      setSelected((ids) => (ids.includes(p.id) ? ids.filter((id) => id !== p.id) : [...ids, p.id]))
+      setMessage('')
+    }
+  }
+  function toggleAll(visible: string[]) {
+    setSelected((ids) =>
+      visible.every((id) => ids.includes(id))
+        ? ids.filter((id) => !visible.includes(id))
+        : [...new Set([...ids, ...visible])],
+    )
+    setMessage('')
+  }
+  async function applyStatus(status: 'В уходе' | 'Отложены') {
+    if (!selected.length || saving) return
+    setSaving(true)
+    let result: ReturnType<typeof setCollectionStatus> | undefined
+    try {
+      const ok = await commit((data) => {
+        result = setCollectionStatus(data, selected, status, today)
+      })
+      if (ok && result) {
+        setSelected(result.blocked)
+        setMessage(
+          (result.changed ? 'Обновлено: ' + result.changed + '.' : 'Изменений нет.') +
+            (result.blocked.length
+              ? ' У ' +
+                result.blocked.length +
+                ' средств проверь остаток или срок: нажми «Готово» и открой карточку.'
+              : ''),
+        )
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
   return (
     <>
       <section className={'vanity ' + (opened ? 'is-open' : '')} aria-label="Сумочка со средствами">
@@ -133,7 +248,9 @@ export function Catalog() {
                 key={p.id}
                 aria-label={'Быстрый доступ: ' + p.name}
                 title={p.name}
-                onClick={() => edit(p)}
+                onClick={() => choose(p)}
+                aria-pressed={selecting ? selected.includes(p.id) : undefined}
+                disabled={saving}
                 className="vanity-product"
               >
                 <Bottle p={p} />
@@ -154,21 +271,24 @@ export function Catalog() {
       <div id="collection-contents" className="collection-contents" hidden={!opened}>
         <div className="flex items-center justify-between collection-title">
           <h2>Мои средства</h2>
-          <button className="link" onClick={() => edit(blank(crypto.randomUUID()))}>
+          <button className="link" disabled={saving} onClick={() => edit(blank(crypto.randomUUID()))}>
             <Plus /> Добавить
           </button>
         </div>
         <Choices items={['Все', ...statuses]} selected={filter} change={set} />
         <div className="collection-tools">
-          <label className="catalog-role">
-            Роль в уходе{' '}
-            <select value={roleFilter} onChange={(e) => setRole(e.target.value)}>
-              <option value="">Все роли</option>
-              {[...new Set(d.products.map(role))].map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </select>
-          </label>
+          {!selecting && (
+            <button
+              className="soft collection-select"
+              onClick={() => {
+                setSelecting(true)
+                setMessage('')
+              }}
+            >
+              <ListChecks size={20} /> Отметить несколько
+            </button>
+          )}
+          {selecting && <small className="grow">Нажимай на нужные средства</small>}
           <div className="view-toggle" aria-label="Вид коллекции" role="group">
             <button aria-pressed={view === 'shelf'} aria-label="Полка" onClick={() => setView('shelf')}>
               <LayoutGrid size={18} />
@@ -178,14 +298,49 @@ export function Catalog() {
             </button>
           </div>
         </div>
+        <details className="collection-extra-filter">
+          <summary>{roleFilter ? 'Роль: ' + roleFilter : 'Фильтр по роли'}</summary>
+          <label className="catalog-role">
+            Роль в уходе{' '}
+            <select value={roleFilter} onChange={(e) => setRole(e.target.value)}>
+              <option value="">Все роли</option>
+              {[...new Set(d.products.map(role))].map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+          </label>
+        </details>
+        {!selecting && message && (
+          <p className="hint" role="status">
+            {message}
+          </p>
+        )}
         <List
           items={d.products.filter(
             (p) =>
               (!filter || p.status === statuses[filter - 1]) && (!roleFilter || role(p) === roleFilter),
           )}
-          choose={edit}
-          schedule={schedule}
+          choose={choose}
           collectionView={view}
+          selected={selected}
+          selection={
+            selecting
+              ? {
+                  saving,
+                  message,
+                  toggleAll,
+                  clear: () => {
+                    setSelected([])
+                    setMessage('')
+                  },
+                  finish: () => {
+                    setSelecting(false)
+                    setSelected([])
+                  },
+                  apply: applyStatus,
+                }
+              : undefined
+          }
         />
       </div>
       {item && <Detail item={item} close={() => edit(undefined)} />}
@@ -264,252 +419,284 @@ export function Detail({
   async function save() {
     if (
       await commit((data) => {
-        const index = data.products.findIndex((q) => q.id === p.id)
-        const status = p.remaining === 0 ? 'Закончились' : p.status
-        const changes = [...(data.products[index]?.changes ?? p.changes ?? [])]
-        if (index < 0 || data.products[index].status !== status) changes.push({ date: today, status })
-        const stored = { ...p, status, changes }
-        if (index < 0) data.products.push(stored)
-        else data.products[index] = stored
-        if (off || (!active(item) && active(p)) || item.kind !== p.kind) retire(data, p.id, today)
+        saveProduct(data, p, today)
       })
     ) {
       if (p.remaining === 0) set({ ...p, status: 'Закончились' })
       done(true)
     }
   }
+  const identity = (
+    <>
+      <Field label="Бренд и название" value={p.name} change={(name) => change({ name })} />
+      <label>
+        Шаг
+        <select value={p.kind} onChange={(e) => change({ kind: +e.target.value })}>
+          {kinds.map((k, i) => (
+            <option value={i} key={k}>
+              {k}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Toggle label="Содержит ретиноид" value={p.retinoid} change={(retinoid) => change({ retinoid })} />
+    </>
+  )
   return (
     <Sheet title={newItem ? 'Новое средство' : 'О средстве'} close={close}>
-      {built ? (
-        <div className="showcase">
-          <Bottle p={p} />
-          <h3>{p.name}</h3>
-        </div>
+      {newItem ? (
+        identity
       ) : (
-        <>
-          <Field label="Бренд и название" value={p.name} change={(name) => change({ name })} />
-          <label>
-            Шаг
-            <select value={p.kind} onChange={(e) => change({ kind: +e.target.value })}>
-              {kinds.map((k, i) => (
-                <option value={i} key={k}>
-                  {k}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Field label="Область применения" value={p.area} change={(area) => change({ area })} />
-          <Note
-            label="Задача и порядок нанесения"
-            value={p.instruction}
-            change={(instruction) => change({ instruction })}
-          />
-          <Toggle
-            label="Содержит ретиноид"
-            value={p.retinoid}
-            change={(retinoid) => change({ retinoid })}
-          />
-        </>
+        <div className="product-summary">
+          <Bottle p={p} />
+          <div className="grow stack compact">
+            <h3>{p.name}</h3>
+            <small>
+              {label(p)} · {p.area}
+            </small>
+            {p.instruction && <p>{p.instruction}</p>}
+          </div>
+        </div>
       )}
-      <small>
-        {built ? p.id + ' · ' : ''}
-        {p.area} · {label(p)}
-      </small>
-      {built && <p>{p.instruction}</p>}
       {p.retinoid && <p className="hint">{caution}</p>}
-      <small>Последнее применение · {last ? display(last, { dateStyle: 'long' }) : 'Нет записей'}</small>
-      <div className="program-trial stack compact">
-        <b>{role(p)}</b>
-        <p>
-          {upcoming
-            ? (upcoming.conditional ? 'Предварительное знакомство · ' : 'Следующее применение · ') +
-              display(upcoming.date) +
-              ', ' +
-              names[upcoming.period].toLowerCase()
-            : program && !newItem
-              ? exclusion(d, program, today, p)
-              : 'В ближайших планах пока нет'}
-        </p>
-        <small>Дней с отметкой применения · {applications.length}</small>
-      </div>
-      {!!applications.length && (
+      <section className="product-status-panel stack compact">
+        <h3>Использование</h3>
+        <Choices
+          items={['Использую', 'Новое', 'Не использую', 'Закончилось']}
+          selected={statuses.indexOf(p.status)}
+          change={(i) => change({ status: statuses[i] })}
+        />
+        {off && <small>Средство останется вне будущего ухода. Прошлые отметки сохранятся.</small>}
+        {p.remaining === 0 && p.status !== 'Закончились' && (
+          <small>Остаток отмечен как нулевой. Уточни его в разделе «Сроки и остаток».</small>
+        )}
+        {expiry && expiry < today && <p className="hint">Срок годности истёк</p>}
+      </section>
+      {!built && (
         <details>
-          <summary>История применения · {applications.length}</summary>
-          <div className="stack compact">
-            {applications.map((date) => (
-              <div key={date}>
-                <b>{display(date, { dateStyle: 'long' })}</b>
-                <small>
-                  {[0, 1]
-                    .filter((period) =>
-                      d.days[date][period ? 'pm' : 'am']?.marks.some((m) => m.id === p.id && m.done),
-                    )
-                    .map((period) => names[period])
-                    .join(' · ')}
-                </small>
-                {!!d.days[date].skin?.feel?.length && (
-                  <small>
-                    Наблюдения за этот день ·{' '}
-                    {d.days[date].skin!.feel!.map((i) => symptoms[i]).join(', ')}
-                  </small>
-                )}
-              </div>
-            ))}
-            <small>Совпадение по дате не определяет причину реакции.</small>
+          <summary>{newItem ? 'Дополнительные сведения' : 'Редактировать средство'}</summary>
+          <div className="stack">
+            {!newItem && identity}
+            <Field label="Область применения" value={p.area} change={(area) => change({ area })} />
+            <Note
+              label="Задача и порядок нанесения"
+              value={p.instruction}
+              change={(instruction) => change({ instruction })}
+            />
           </div>
         </details>
       )}
-      {!newItem && p.kind !== 11 && (
+      {!newItem && (
         <details>
-          <summary>Анализ применения</summary>
-          <ProductObservations product={p} end={today} />
+          <summary>План и история применения</summary>
+          <div className="stack compact">
+            <small>
+              Последнее применение · {last ? display(last, { dateStyle: 'long' }) : 'Нет записей'}
+            </small>
+            <div className="program-trial stack compact">
+              <b>{role(p)}</b>
+              <p>
+                {upcoming
+                  ? (upcoming.conditional
+                      ? 'Предварительное знакомство · '
+                      : 'Следующее применение · ') +
+                    display(upcoming.date) +
+                    ', ' +
+                    names[upcoming.period].toLowerCase()
+                  : program && !newItem
+                    ? exclusion(d, program, today, p)
+                    : 'В ближайших планах пока нет'}
+              </p>
+              <small>Дней с отметкой применения · {applications.length}</small>
+            </div>
+            {!!applications.length && (
+              <details>
+                <summary>История применения · {applications.length}</summary>
+                <div className="stack compact">
+                  {applications.map((date) => (
+                    <div key={date}>
+                      <b>{display(date, { dateStyle: 'long' })}</b>
+                      <small>
+                        {[0, 1]
+                          .filter((period) =>
+                            d.days[date][period ? 'pm' : 'am']?.marks.some(
+                              (m) => m.id === p.id && m.done,
+                            ),
+                          )
+                          .map((period) => names[period])
+                          .join(' · ')}
+                      </small>
+                      {!!d.days[date].skin?.feel?.length && (
+                        <small>
+                          Наблюдения за этот день ·{' '}
+                          {d.days[date].skin!.feel!.map((i) => symptoms[i]).join(', ')}
+                        </small>
+                      )}
+                    </div>
+                  ))}
+                  <small>Совпадение по дате не определяет причину реакции.</small>
+                </div>
+              </details>
+            )}
+          </div>
         </details>
       )}
-      <Choices
-        items={statuses}
-        selected={statuses.indexOf(p.status)}
-        change={(i) => change({ status: statuses[i] })}
-      />
-      <small>
-        {off
-          ? 'Сохранение уберёт средство из будущего плана. Прошлые отметки останутся.'
-          : 'Привычное средство можно учесть при пересборке программы.'}
-      </small>
-      {p.seconds > 0 && <Countdown seconds={p.seconds} key={p.seconds} />}
-      <h3>Состав и ограничения</h3>
-      {built ? (
-        <p>{p.components}</p>
-      ) : (
-        <Note
-          label="Важные компоненты"
-          value={p.components}
-          change={(components) => change({ components })}
-        />
-      )}
-      <small>
-        {p.verified && p.verified <= today && p.inci.trim() && p.source.trim() && p.version.trim()
-          ? 'Сверено с упаковкой · ' + display(p.verified, { dateStyle: 'long' })
-          : 'Список неполный. Совместимость не подтверждена.'}
-      </small>
-      {!p.link && p.inci && (
-        <small>Текст INCI доступен ниже. Ссылку на карточку предстоит уточнить.</small>
-      )}
-      {!p.link && !p.inci && <small>Ссылка на INCI пока не подтверждена.</small>}
-      {p.link && (
-        <a href={p.link} target="_blank" rel="noreferrer">
-          Источник состава · {p.source}
-        </a>
-      )}
       <details>
-        <summary>INCI и сверка этикетки</summary>
+        <summary>Состав и этикетка</summary>
         <div className="stack">
-          <Note
-            label="Полный список INCI"
-            value={p.inci}
-            change={(inci) => change({ inci, verified: undefined })}
-          />
-          <Field
-            label="Версия"
-            value={p.version}
-            change={(version) => change({ version, verified: undefined })}
-          />
-          <Field
-            label="Источник"
-            value={p.source}
-            change={(source) => change({ source, verified: undefined })}
-          />
-          {!built && (
-            <Field label="Ссылка на INCI (https)" value={p.link} change={(link) => change({ link })} />
+          {built ? (
+            <p>{p.components}</p>
+          ) : (
+            <Note
+              label="Важные компоненты"
+              value={p.components}
+              change={(components) => change({ components })}
+            />
           )}
-          <Note
-            label="Расхождения и сомнения"
-            value={p.difference}
-            change={(difference) => change({ difference })}
+          <small>
+            {p.verified && p.verified <= today && p.inci.trim() && p.source.trim() && p.version.trim()
+              ? 'Сверено с упаковкой · ' + display(p.verified, { dateStyle: 'long' })
+              : 'Список неполный. Совместимость не подтверждена.'}
+          </small>
+          {!p.link && p.inci && (
+            <small>Текст INCI доступен ниже. Ссылку на карточку предстоит уточнить.</small>
+          )}
+          {!p.link && !p.inci && <small>Ссылка на INCI пока не подтверждена.</small>}
+          {p.link && (
+            <a href={p.link} target="_blank" rel="noreferrer">
+              Источник состава · {p.source}
+            </a>
+          )}
+          <details>
+            <summary>INCI и сверка этикетки</summary>
+            <div className="stack">
+              <Note
+                label="Полный список INCI"
+                value={p.inci}
+                change={(inci) => change({ inci, verified: undefined })}
+              />
+              <Field
+                label="Версия"
+                value={p.version}
+                change={(version) => change({ version, verified: undefined })}
+              />
+              <Field
+                label="Источник"
+                value={p.source}
+                change={(source) => change({ source, verified: undefined })}
+              />
+              {!built && (
+                <Field
+                  label="Ссылка на INCI (https)"
+                  value={p.link}
+                  change={(link) => change({ link })}
+                />
+              )}
+              <Note
+                label="Расхождения и сомнения"
+                value={p.difference}
+                change={(difference) => change({ difference })}
+              />
+              <Field
+                type="date"
+                label="Я сверила эту версию с упаковкой"
+                value={p.verified}
+                max={today}
+                change={(v) => change({ verified: v || undefined })}
+              />
+            </div>
+          </details>
+          <a
+            href="https://www.aad.org/public/everyday-care/skin-care-secrets/prevent-skin-problems/test-skin-care-products"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Как проверить переносимость · AAD
+          </a>
+        </div>
+      </details>
+      <details>
+        <summary>Сроки и остаток</summary>
+        <div className="stack">
+          <Field
+            type="date"
+            label="Дата открытия"
+            value={p.opened}
+            max={today}
+            change={(v) => change({ opened: v || undefined })}
           />
           <Field
             type="date"
-            label="Я сверила эту версию с упаковкой"
-            value={p.verified}
-            max={today}
-            change={(v) => change({ verified: v || undefined })}
+            label="Годен до"
+            value={p.expiry}
+            change={(v) => change({ expiry: v || undefined })}
           />
+          <Field
+            type="number"
+            label="Срок после вскрытия, месяцев по маркировке"
+            value={p.paoMonths}
+            min="1"
+            max="60"
+            change={(v) => change({ paoMonths: v ? +v : undefined })}
+          />
+          <Field
+            type="number"
+            label="Примерный остаток, %"
+            value={p.remaining}
+            min="0"
+            max="100"
+            change={(v) =>
+              change({ remaining: v ? +v : undefined, ...(v === '0' ? { status: 'Закончились' } : {}) })
+            }
+          />
+          {expiry && <small>Использовать до · {display(expiry, { dateStyle: 'long' })}</small>}
         </div>
       </details>
-      <a
-        href="https://www.aad.org/public/everyday-care/skin-care-secrets/prevent-skin-problems/test-skin-care-products"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Как проверить переносимость · AAD
-      </a>
-      <Field
-        type="date"
-        label="Дата открытия"
-        value={p.opened}
-        max={today}
-        change={(v) => change({ opened: v || undefined })}
-      />
-      <Field
-        type="date"
-        label="Годен до"
-        value={p.expiry}
-        change={(v) => change({ expiry: v || undefined })}
-      />
-      <Field
-        type="number"
-        label="Срок после вскрытия, месяцев по маркировке"
-        value={p.paoMonths}
-        min="1"
-        max="60"
-        change={(v) => change({ paoMonths: v ? +v : undefined })}
-      />
-      <Field
-        type="number"
-        label="Примерный остаток, %"
-        value={p.remaining}
-        min="0"
-        max="100"
-        change={(v) =>
-          change({ remaining: v ? +v : undefined, ...(v === '0' ? { status: 'Закончились' } : {}) })
-        }
-      />
-      {expiry && <small>Использовать до · {display(expiry, { dateStyle: 'long' })}</small>}
-      {expiry && expiry < today && <p className="hint">Срок годности истёк</p>}
-      {([0, 1, 2, 5, 11].includes(p.kind) || p.id === 'P17') && (
-        <Field
-          label="Таймер в секундах, только по инструкции"
-          type="number"
-          max="43200"
-          min="0"
-          value={p.seconds || ''}
-          change={(v) => change({ seconds: +v })}
-        />
-      )}
-      {(p.seconds < 0 || p.seconds > 43200 || !Number.isInteger(p.seconds)) && (
-        <small>Укажи целое число секунд от 0 до 43200.</small>
-      )}
-      <Note label="Заметка" value={p.note} change={(note) => change({ note })} />
+      <details>
+        <summary>
+          {[0, 1, 2, 5, 11].includes(p.kind) || p.id === 'P17' ? 'Заметка и таймер' : 'Заметка'}
+        </summary>
+        <div className="stack">
+          {p.seconds > 0 && <Countdown seconds={p.seconds} key={p.seconds} />}
+          {([0, 1, 2, 5, 11].includes(p.kind) || p.id === 'P17') && (
+            <Field
+              label="Таймер в секундах, только по инструкции"
+              type="number"
+              max="43200"
+              min="0"
+              value={p.seconds || ''}
+              change={(v) => change({ seconds: +v })}
+            />
+          )}
+          {(p.seconds < 0 || p.seconds > 43200 || !Number.isInteger(p.seconds)) && (
+            <small>Укажи целое число секунд от 0 до 43200.</small>
+          )}
+          <Note label="Заметка" value={p.note} change={(note) => change({ note })} />
+        </div>
+      </details>
       {p.link && !/^https:\/\//.test(p.link) && (
         <small>Адрес источника должен начинаться с https://</small>
       )}
-      <button
-        className="primary"
-        disabled={
-          !p.name.trim() ||
-          p.seconds < 0 ||
-          p.seconds > 43200 ||
-          !Number.isInteger(p.seconds) ||
-          saved ||
-          (!!p.link && !/^https:\/\//.test(p.link)) ||
-          (p.paoMonths !== undefined &&
-            (!Number.isInteger(p.paoMonths) || p.paoMonths < 1 || p.paoMonths > 60)) ||
-          (p.remaining !== undefined &&
-            (!Number.isInteger(p.remaining) || p.remaining < 0 || p.remaining > 100))
-        }
-        onClick={save}
-      >
-        {saved ? 'Сохранено' : 'Сохранить средство'}
-      </button>
+      <div className="savebar product-savebar">
+        <button
+          className="primary"
+          disabled={
+            !p.name.trim() ||
+            p.seconds < 0 ||
+            p.seconds > 43200 ||
+            !Number.isInteger(p.seconds) ||
+            saved ||
+            (!!p.link && !/^https:\/\//.test(p.link)) ||
+            (p.paoMonths !== undefined &&
+              (!Number.isInteger(p.paoMonths) || p.paoMonths < 1 || p.paoMonths > 60)) ||
+            (p.remaining !== undefined &&
+              (!Number.isInteger(p.remaining) || p.remaining < 0 || p.remaining > 100))
+          }
+          onClick={save}
+        >
+          {saved ? 'Сохранено' : 'Сохранить средство'}
+        </button>
+      </div>
       {saved && off && p.kind !== 11 && (
         <div className="program-trial stack compact">
           <h3>Возможная замена</h3>
@@ -533,14 +720,17 @@ export function Detail({
         </div>
       )}
       {saved && p.kind !== 11 && (
-        <>
-          <button className="soft" onClick={() => setRebuild(true)}>
-            Пересобрать программу
-          </button>
-          <button className="soft" onClick={() => show(true)}>
-            Настроить план дня
-          </button>
-        </>
+        <details>
+          <summary>Изменить план ухода</summary>
+          <div className="stack compact">
+            <button className="soft" onClick={() => setRebuild(true)}>
+              Пересобрать программу
+            </button>
+            <button className="soft" onClick={() => show(true)}>
+              Настроить план дня
+            </button>
+          </div>
+        </details>
       )}
       {(replacement || rebuild) && (
         <ProgramSheet

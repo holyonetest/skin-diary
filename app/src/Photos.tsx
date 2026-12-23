@@ -172,39 +172,39 @@ export function Compare({ start, end }: { start: string; end: string }) {
   const current = choices.find((x) => x.i === angle) ?? choices[0]
   const photos = range.filter((p) => p.angle === current?.i)
   return (
-    <section className="card stack">
-      <h2>Фотографии</h2>
-      <small>
-        {range.length} снимков за период · дней со снимками {new Set(range.map((p) => p.date)).size}
-      </small>
-      {current && (
-        <label>
-          Ракурс
-          <select value={current.i} onChange={(e) => set(+e.target.value)}>
-            {choices.map((x) => (
-              <option key={x.i} value={x.i}>
-                {x.a}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {current?.n >= 2 ? (
-        <Pair key={photos.map((p) => p.id).join()} photos={photos} show={show} />
-      ) : (
-        <>
-          <p>Для сравнения добавь в запись снимки одного ракурса за две разные даты.</p>
-          <div className="thumbs">
-            {photos.map((p) => (
-              <button key={p.id} onClick={() => show(p)}>
-                <Frame photo={p} />
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      {view && <Inspect photo={view} close={() => show(undefined)} />}
-    </section>
+    <details className="card photo-comparison">
+      <summary>Сравнить фотографии</summary>
+      <div className="stack">
+        <small>Снимков в дневнике · {range.length}</small>
+        {current && (
+          <label>
+            Ракурс
+            <select value={current.i} onChange={(e) => set(+e.target.value)}>
+              {choices.map((x) => (
+                <option key={x.i} value={x.i}>
+                  {x.a}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {current?.n >= 2 ? (
+          <Pair key={photos.map((p) => p.id).join()} photos={photos} show={show} />
+        ) : (
+          <>
+            <p>Для сравнения добавь в запись снимки одного ракурса за две разные даты.</p>
+            <div className="thumbs">
+              {photos.map((p) => (
+                <button key={p.id} onClick={() => show(p)}>
+                  <Frame photo={p} />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {view && <Inspect photo={view} close={() => show(undefined)} />}
+      </div>
+    </details>
   )
 }
 function Pair({ photos, show }: { photos: Photo[]; show: (p: Photo) => void }) {

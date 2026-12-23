@@ -82,6 +82,15 @@ export function availableProduct(date: string, p: Product) {
 export function defaultDraft(d: Diary, date: string): Draft {
   const existing = currentProgram(d, date)
   const available = d.products.filter((p) => availableProduct(date, p)).map((p) => p.id)
+  const markedInUse = available.filter((id) => {
+    const p = get(d, id)
+    const change = p.changes?.at(-1)
+    return (
+      p.status === 'В уходе' &&
+      change?.status === 'В уходе' &&
+      (!existing || change.date >= existing.start)
+    )
+  })
   return {
     goal: existing?.goal ?? 0,
     activeChoice:
@@ -97,12 +106,15 @@ export function defaultDraft(d: Diary, date: string): Draft {
               ),
           }
         : undefined,
-    available: existing ? available.filter((id) => existing.available.includes(id)) : available,
+    available: existing
+      ? available.filter((id) => existing.available.includes(id) || markedInUse.includes(id))
+      : available,
     familiar:
       (existing &&
         [
           ...new Set([
             ...existing.familiar,
+            ...markedInUse.filter((id) => !active(get(d, id))),
             ...(existing.introductions ?? [])
               .filter(
                 (i) =>

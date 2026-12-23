@@ -15,6 +15,7 @@ import {
   routine,
   schema,
   setPlan,
+  setCollectionStatus,
   shift,
 } from '../src/model.ts'
 import {
@@ -29,6 +30,21 @@ import { careEvents, range, productAssessment, skinAssessment } from '../src/met
 import { pack, unpack, validate } from '../src/storage.ts'
 
 const today = local()
+
+test('отметка использования из косметички учитывается при пересборке программы', () => {
+  const d = initial()
+  const draft = defaultDraft(d, today)
+  draft.available = ['P01', 'P05']
+  draft.familiar = ['P01', 'P05']
+  applyProgram(d, { ...draft, mode: 'rotation' }, today)
+  assert.deepEqual(setCollectionStatus(d, ['P02', 'P03'], 'В уходе', today), { changed: 2, blocked: [] })
+  const next = defaultDraft(d, today)
+  assert.ok(next.available.includes('P02'))
+  assert.ok(next.familiar.includes('P02'))
+  assert.ok(next.available.includes('P03'))
+  assert.ok(!next.familiar.includes('P03'))
+  assert.equal(next.activeChoice, undefined)
+})
 
 test('проверенное средство можно включить до даты очереди, даже если исходный план содержит только базу', () => {
   const d = initial(),

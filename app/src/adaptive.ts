@@ -1,0 +1,324 @@
+import {
+  active,
+  adaptationPaused,
+  base,
+  currentProgram,
+  expires,
+  gap,
+  get,
+  key,
+  reason,
+  saveProduct,
+  shift,
+  stepOrder,
+  type Diary,
+  type Period,
+  type Product,
+  type Program,
+  type PlanRecord,
+  scheduled,
+} from './model.ts'
+import { availableProduct, explainProduct } from './program.ts'
+
+const ordinaryOrder = ['P08', 'P07', 'P11', 'P17', 'P09', 'P16', 'P10', 'P02', 'P06']
+const activeOrder = ['P12', 'P18', 'P03', 'P15', 'P14', 'P04']
+const horizon = 28
+const custom = (p: Product) => !/^P\d\d$/.test(p.id)
+export const containsRetinoid = (inci: string) =>
+  /(?:^|[^\p{L}])(?:retinol|retinal(?:dehyde)?|retinyl|retinoic acid|hydroxypinacolone retinoate|adapalene|tretinoin|ретинол|ретиналь|ретинил)(?=$|[^\p{L}])/iu.test(
+    inci,
+  )
+export function periodOf(p: Product): Period {
+  if (active(p) || p.kind === 0 || p.kind === 9) return 1
+  if (p.kind === 10) return 0
+  return (p.preferredPeriod as Period | undefined) ?? ([3, 6].includes(p.kind) ? 0 : 1)
+}
+const special = (p: Product) => [5, 9].includes(p.kind) || p.id === 'P17'
+const limit = (p: Product) =>
+  Math.min(p.weeklyLimit ?? 7, active(p) || special(p) ? 1 : p.kind === 8 ? 2 : 3)
+const rank = (p: Product, order: string[]) => {
+  const i = order.indexOf(p.id)
+  return i < 0 ? 99 : i
+}
+const uses = (d: Diary, id: string, version?: string) =>
+  Object.entries(d.days)
+    .filter(([, row]) =>
+      [row.am, row.pm].some((s) =>
+        s?.marks.some(
+          (m) =>
+            m.id === id && m.done && (!version || !m.productVersion || m.productVersion === version),
+        ),
+      ),
+    )
+    .map(([day]) => day)
+    .sort()
+
+function basicReason(program: Program, p: Product, date: string) {
+  if (!program.available.includes(p.id)) return 'Вне программы.'
+  if (!availableProduct(date, p))
+    return p.kind === 11
+      ? 'Средство только для волос.'
+      : 'Средство на паузе, закончилось или истёк срок годности.'
+  if ((base(p) || p.kind === 10) && p.weeklyLimit !== undefined && p.weeklyLimit !== 7)
+    return 'Для ежедневной базы нужна упаковка с подходящей частотой.'
+  return ''
+}
+const hasRole = (d: Diary, program: Program, date: string, kind: number) =>
+  d.products.some((p) => p.kind === kind && !active(p) && !basicReason(program, p, date))
+export function blockReason(d: Diary, program: Program, p: Product, date: string) {
+  const blocked = basicReason(program, p, date)
+  if (blocked) return blocked
+  if (p.id === 'P10' && !d.days[date]?.skin?.feel?.includes(1))
+    return 'Локальное нанесение при отмеченной сухости.'
+  if (active(p)) {
+    if (p.kind === 10 || p.kind === 0) return 'Уточни роль: активу нужен отдельный вечерний шаг.'
+    if (!hasRole(d, program, date, 10)) return 'Нужна солнцезащита (SPF).'
+    if (!hasRole(d, program, date, 1) || !hasRole(d, program, date, 7))
+      return 'Для активного вечера нужны очищение и базовое увлажнение.'
+  }
+  return ''
+}
+
+export function adaptiveEnd(d: Diary, date: string) {
+  const program = currentProgram(d, date)
+  if (program?.mode !== 'adaptive') return undefined
+  const actives = d.products.filter((p) => active(p) && !blockReason(d, program, p, date)).length
+  return shift(date, Math.max(horizon, Math.min(84, actives * 7)) - 1)
+}
+
+export function startAdaptive(d: Diary, date: string, available: string[]) {
+  const program: Program = {
+    id: crypto.randomUUID(),
+    created: new Date().toISOString(),
+    start: date,
+    goal: 0,
+    mode: 'adaptive',
+    available: [...new Set(available)],
+    familiar: [],
+  }
+  d.programs.push(program)
+  d.started = true
+  syncAdaptive(d, date)
+  return program
+}
+
+export function canInclude(p: Product, date: string) {
+  const expiry = expires(p)
+  return p.kind !== 11 && !/(волос|hair)/i.test(p.area) && (!expiry || expiry >= date)
+}
+
+export function setIncluded(
+  d: Diary,
+  ids: readonly string[],
+  included: boolean,
+  date: string,
+  restore = false,
+) {
+  const selected = new Set(ids)
+  const program = currentProgram(d, date)
+  if (!included) {
+    if (program) {
+      program.available = program.available.filter((id) => !selected.has(id))
+      program.familiar = program.familiar.filter((id) => !selected.has(id))
+      if (program.introductions)
+        program.introductions = program.introductions.filter((i) => !selected.has(i.id) || !!i.approved)
+    }
+    return
+  }
+  const products = d.products.filter(
+    (p) => selected.has(p.id) && canInclude(p, date) && (restore || availableProduct(date, p)),
+  )
+  for (const p of products)
+    if (restore && (['Отложены', 'Закончились'].includes(p.status) || p.remaining === 0))
+      saveProduct(d, { ...p, status: 'Новые', remaining: undefined, version: crypto.randomUUID() }, date)
+  const available = products.map((p) => p.id)
+  if (!available.length) return
+  if (program?.mode === 'adaptive')
+    program.available = [...new Set([...program.available, ...available])]
+  else startAdaptive(d, date, [...new Set([...(program?.available ?? []), ...available])])
+}
+
+export function migrateAdaptive(d: Diary, date: string) {
+  const old = currentProgram(d, date)
+  if (!old || old.mode === 'adaptive') return false
+  // Availability already confirmed by the user in the old program. New purchases after it are included too.
+  const added = d.products
+    .filter(
+      (p) =>
+        custom(p) &&
+        !old.available.includes(p.id) &&
+        p.changes?.some((c) => c.date >= old.start) &&
+        availableProduct(date, p),
+    )
+    .map((p) => p.id)
+  startAdaptive(d, date, [...old.available, ...added])
+  return true
+}
+
+export function syncAdaptive(d: Diary, date: string) {
+  const program = currentProgram(d, date)
+  if (program?.mode !== 'adaptive') return
+  program.strategy = 'automatic'
+  // All items in the user's collection are already checked by the user. Keep historical introduction records only for old backups.
+  delete program.activeChoice
+  const collection = d.products.filter((p) => program.available.includes(p.id))
+  for (const p of collection) if (custom(p) && containsRetinoid(p.inci)) p.retinoid = true
+  const known = collection.filter((p) => !basicReason(program, p, date))
+  program.familiar = known.map((p) => p.id)
+  program.familiarVersions = Object.fromEntries(known.map((p) => [p.id, p.version]))
+  program.familiarKinds = Object.fromEntries(known.map((p) => [p.id, p.kind]))
+  for (const p of known) if (!blockReason(d, program, p, date)) p.status = 'В уходе'
+  const history = new Map(
+    collection.map((p) => [p.id, uses(d, p.id, p.version).filter((day) => day <= date)]),
+  )
+  const activeHistory = [
+    ...new Set(
+      d.products
+        .filter(active)
+        .flatMap((p) => uses(d, p.id))
+        .filter((day) => day <= date),
+    ),
+  ]
+  const last = (p: Product) => history.get(p.id)?.at(-1) ?? ''
+  const count = (p: Product, day: string) =>
+    (history.get(p.id) ?? []).filter((x) => x <= day && gap(x, day) < 7).length
+  function remember(p: Product, day: string) {
+    const days = history.get(p.id)
+    if (days && !days.includes(day)) days.push(day)
+    if (active(p) && !activeHistory.includes(day)) activeHistory.push(day)
+  }
+  const pause = adaptationPaused(d, date)
+  program.end = adaptiveEnd(d, date)!
+  const days = gap(date, program.end) + 1
+  const records = new Map(
+    d.plans
+      .filter((p) => p.programId === program.id && p.once)
+      .map((p) => [p.start + ':' + p.period, p]),
+  )
+  for (let offset = 0; offset < days; offset++) {
+    const day = shift(date, offset),
+      selectedForDay: Product[] = []
+    const products = collection.filter((p) => !blockReason(d, program, p, day))
+    const activePool = products
+      .filter(active)
+      .sort((a, b) => rank(a, activeOrder) - rank(b, activeOrder))
+    const week = Math.floor(gap(program.start, day) / 7)
+    // One preassigned active evening in each seven-day block. A missed evening stays missed.
+    const activeDue =
+      !pause &&
+      activePool.length &&
+      gap(program.start, day) % 7 === 0 &&
+      !activeHistory.some((x) => x <= day && gap(x, day) < 7)
+        ? activePool[week % activePool.length]
+        : undefined
+    for (const period of [0, 1] as const) {
+      const existing = records.get(day + ':' + period)
+      const manual = scheduled(d, day, period),
+        saved = d.days[day]?.[key(period)]
+      if (
+        saved?.marks.length ||
+        saved?.short ||
+        (manual && !manual.programId && (manual.once || !!existing))
+      ) {
+        const ids = saved?.marks.filter((m) => m.done).map((m) => m.id) ?? manual?.ids ?? []
+        for (const id of ids) {
+          const p = get(d, id)
+          if (p) {
+            remember(p, day)
+            selectedForDay.push(p)
+          }
+        }
+        continue
+      }
+      const selected: Product[] = [],
+        reasons: Record<string, string> = {}
+      function add(p?: Product, why?: string) {
+        if (
+          !p ||
+          selected.some((q) => q.id === p.id || (q.kind === p.kind && active(q) === active(p))) ||
+          reason(d, day, period, p, selected)
+        )
+          return
+        selected.push(p)
+        reasons[p.id] = why ?? explainProduct(p)
+      }
+      // A newer available non-active item of the same role replaces the older base.
+      const pickBase = (kind: number) => products.filter((p) => p.kind === kind && !active(p)).at(-1)
+      add(pickBase(1), 'Подходящее очищение из косметички.')
+      add(pickBase(7), 'Подходящее базовое увлажнение из косметички.')
+      if (!period) add(pickBase(10), 'Имеющаяся защита от солнца.')
+      if (period && d.days[day]?.skin?.makeup) add(pickBase(0), 'Сначала снять макияж.')
+      if (activeDue) {
+        if (
+          period &&
+          !selectedForDay.some(active) &&
+          selected.some((p) => p.kind === 1) &&
+          selected.some((p) => p.kind === 7)
+        )
+          add(
+            activeDue,
+            'Отдельный активный вечер. Остальные активы и процедуры распределены по другим неделям.',
+          )
+      } else if (!pause && ![2, 6].includes(gap(program.start, day) % 7)) {
+        const ordinary = products
+          .filter(
+            (p) =>
+              !base(p) &&
+              !active(p) &&
+              p.kind !== 10 &&
+              periodOf(p) === period &&
+              count(p, day) < limit(p) &&
+              last(p) !== day &&
+              (!last(p) || gap(last(p), day) >= 2) &&
+              !selectedForDay.some((q) => q.id === p.id),
+          )
+          .sort(
+            (a, b) =>
+              last(a).localeCompare(last(b)) ||
+              Number(custom(b)) - Number(custom(a)) ||
+              rank(a, ordinaryOrder) - rank(b, ordinaryOrder),
+          )
+        const first = ordinary[0]
+        if (first) {
+          add(
+            first,
+            special(first)
+              ? 'Отдельная процедура по инструкции упаковки.'
+              : 'Чередование по назначению и последним применениям.',
+          )
+          // Unknown combinations of custom formulas remain separate when their ingredient list is missing.
+          if (!special(first) && (!custom(first) || !!first.inci.trim())) {
+            const second = ordinary.find(
+              (p) =>
+                p.id !== first.id &&
+                p.kind !== first.kind &&
+                !special(p) &&
+                (!custom(p) || !!p.inci.trim()) &&
+                !reason(d, day, period, p, selected),
+            )
+            add(second, 'Совместимый отдельный этап этого ухода.')
+          }
+        }
+      }
+      const ids = selected.sort((a, b) => stepOrder(a) - stepOrder(b)).map((p) => p.id)
+      const record: PlanRecord = {
+        id: existing?.id ?? crypto.randomUUID(),
+        start: day,
+        period,
+        once: true,
+        programId: program.id,
+        ids,
+        reasons,
+        productVersions: Object.fromEntries(selected.map((p) => [p.id, p.version])),
+        productKinds: Object.fromEntries(selected.map((p) => [p.id, p.kind])),
+      }
+      if (existing) Object.assign(existing, record)
+      else d.plans.push(record)
+      if (saved && !saved.marks.length && !saved.short) delete d.days[day][key(period)]
+      for (const p of selected) {
+        remember(p, day)
+        selectedForDay.push(p)
+      }
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarRange, Check, ChevronRight, Moon, Sparkles, Sun } from 'lucide-react'
+import { CalendarRange, Check, ChevronLeft, ChevronRight, Moon, Sparkles, Sun } from 'lucide-react'
 import { Bottle } from './Bottle'
 import {
   base,
@@ -40,6 +40,10 @@ import { Field, Sheet, Toggle, useDiary } from './ui'
 export function ProgramCard({ date }: { date: string }) {
   const { d, today } = useDiary()
   const current = currentProgram(d, date)
+  const activeWeek = current?.end && current.end >= date
+    ? Math.floor(gap(current.start, date) / 7) + 1
+    : undefined
+  const totalWeeks = current?.end ? Math.ceil((gap(current.start, current.end) + 1) / 7) : undefined
   const [open, show] = useState(false)
   return (
     <>
@@ -52,9 +56,9 @@ export function ProgramCard({ date }: { date: string }) {
               ? current.end
                 ? current.end < today
                   ? 'Программа завершена · пересобрать'
-                  : 'План до ' + display(current.end)
+                  : `Неделя ${activeWeek} из ${totalWeeks} · до ${display(current.end)}`
                 : 'Обнови программу, чтобы познакомиться с новыми средствами'
-              : 'Подберу уход и знакомства с новыми средствами на несколько недель'}
+              : 'Подобрать утренние и вечерние шаги'}
           </small>
         </span>
         <ChevronRight size={20} />
@@ -165,19 +169,6 @@ export function ProgramSheet({
               </p>
             </div>
           </div>
-          <button
-            className="primary"
-            onClick={() => {
-              setStart(today)
-              setWeek(0)
-              setPhase('setup')
-            }}
-          >
-            Обновить программу и добавить проверенные средства
-          </button>
-          {current.introductions && (
-            <IntroductionOverview introductions={current.introductions} program={current} />
-          )}
           <WeekSelect week={week} setWeek={setWeek} weeks={viewWeeks} start={viewStart} />
           <WeekRows
             periods={planned}
@@ -190,6 +181,9 @@ export function ProgramSheet({
           <p className="subtle">
             Чтобы поменять один день, открой его в календаре и выбери «Изменить план».
           </p>
+          {current.introductions && (
+            <IntroductionOverview introductions={current.introductions} program={current} />
+          )}
           <button
             className="primary"
             onClick={() => {
@@ -245,10 +239,7 @@ export function ProgramSheet({
             <Sparkles size={24} />
             <div>
               <h3>Какой уход тебе удобен?</h3>
-              <p>
-                Соберу базовый уход, чередование и отдельные даты знакомства с новыми средствами из
-                адвент-набора.
-              </p>
+              <p>Подберём простой план из твоей косметички.</p>
             </div>
           </div>
           <div className="program-goals" role="group" aria-label="Предпочтение ухода">
@@ -275,8 +266,8 @@ export function ProgramSheet({
           </div>
           <h3>Что есть и уже подходит?</h3>
           <p className="subtle">
-            Отметь все имеющиеся банки. Знакомые средства сразу попадут в чередование, для новых я
-            составлю очередь знакомства.
+            Средства, которые ты отметила в косметичке, уже учтены. При необходимости уточни наличие и
+            знакомство.
           </p>
           <button
             className="soft"
@@ -334,116 +325,120 @@ export function ProgramSheet({
                 ))}
             </div>
           </details>
-          <section className="program-trial stack compact">
-            <h3>Активный вечер</h3>
-            <p>
-              Выбери одно средство с ретиноидом или отшелушивающее. Я распределю отдельные вечера и
-              сохраню восстановительные дни.
-            </p>
-            <label>
-              Активное средство
-              <select
-                aria-label="Активное средство"
-                value={draft.activeChoice?.id ?? ''}
-                onChange={(e) => {
-                  const p = get(d, e.target.value)
-                  update({
-                    activeChoice: p
-                      ? { id: p.id, version: p.version, frequency: 1, ready: false, confirmed: false }
-                      : undefined,
-                  })
-                }}
-              >
-                <option value="">Пропустить активный этап</option>
-                {visible
-                  .filter(
-                    (p) => active(p) && draft.available.includes(p.id) && availableProduct(start, p),
-                  )
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            {!draft.activeChoice &&
-              draft.available.some((id) => ['P12', 'P18', 'P03', 'P04'].includes(id)) && (
-                <button
-                  className="soft"
-                  onClick={() => {
-                    const id = ['P12', 'P18', 'P03', 'P04'].find(
-                      (id) => draft.available.includes(id) && availableProduct(start, get(d, id)),
-                    )
-                    if (id) {
-                      const p = get(d, id)
-                      update({
-                        activeChoice: {
-                          id,
-                          version: p.version,
-                          frequency: 1,
-                          ready: false,
-                          confirmed: false,
-                        },
-                      })
-                    }
+          <details className="program-trial" open={!!draft.activeChoice || undefined}>
+            <summary>Активный вечер (по желанию)</summary>
+            <div className="stack compact">
+              <p>
+                Выбери одно средство с ретиноидом или отшелушивающее. Я распределю отдельные вечера и
+                сохраню восстановительные дни.
+              </p>
+              <label>
+                Активное средство
+                <select
+                  aria-label="Активное средство"
+                  value={draft.activeChoice?.id ?? ''}
+                  onChange={(e) => {
+                    const p = get(d, e.target.value)
+                    update({
+                      activeChoice: p
+                        ? { id: p.id, version: p.version, frequency: 1, ready: false, confirmed: false }
+                        : undefined,
+                    })
                   }}
                 >
-                  Предложить один актив для лица
-                </button>
-              )}
-            {draft.activeChoice && (
-              <>
-                <p>{get(d, draft.activeChoice.id).instruction}</p>
-                {get(d, draft.activeChoice.id).retinoid && (
-                  <p className="hint">
-                    {caution} Для утреннего ухода нужна имеющаяся солнцезащита широкого спектра.
-                  </p>
-                )}
-                <a
-                  href="https://www.aad.org/public/everyday-care/skin-care-secrets/anti-aging/retinoid-retinol"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Рекомендации по ретиноидам
-                </a>
-                <Toggle
-                  label="Уже применяла эту упаковку и переношу"
-                  value={draft.activeChoice.ready}
-                  change={(ready) => update({ activeChoice: { ...draft.activeChoice!, ready } })}
-                />
-                <label>
-                  Частота, разрешённая инструкцией
-                  <select
-                    aria-label="Частота активного ухода"
-                    value={draft.activeChoice.frequency}
-                    onChange={(e) =>
-                      update({
-                        activeChoice: {
-                          ...draft.activeChoice!,
-                          frequency: Number(e.target.value) as 1 | 2,
-                          confirmed: false,
-                        },
-                      })
-                    }
+                  <option value="">Пропустить активный этап</option>
+                  {visible
+                    .filter(
+                      (p) => active(p) && draft.available.includes(p.id) && availableProduct(start, p),
+                    )
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {!draft.activeChoice &&
+                draft.available.some((id) => ['P12', 'P18', 'P03', 'P04'].includes(id)) && (
+                  <button
+                    className="soft"
+                    onClick={() => {
+                      const id = ['P12', 'P18', 'P03', 'P04'].find(
+                        (id) => draft.available.includes(id) && availableProduct(start, get(d, id)),
+                      )
+                      if (id) {
+                        const p = get(d, id)
+                        update({
+                          activeChoice: {
+                            id,
+                            version: p.version,
+                            frequency: 1,
+                            ready: false,
+                            confirmed: false,
+                          },
+                        })
+                      }
+                    }}
                   >
-                    <option value={1}>Один вечер в неделю</option>
-                    <option value={2}>Два разнесённых вечера в неделю</option>
-                  </select>
-                </label>
-                <Toggle
-                  label="Проверила этикетку, ограничения, частоту и наличие солнцезащиты; согласна на активные вечера"
-                  value={draft.activeChoice.confirmed}
-                  change={(confirmed) => update({ activeChoice: { ...draft.activeChoice!, confirmed } })}
-                />
-                {!draft.activeChoice.confirmed && (
-                  <small>
-                    После подтверждения актив появится в расписании. Если средство новое, потребуется
-                    знакомство и проверка переносимости.
-                  </small>
+                    Предложить один актив для лица
+                  </button>
                 )}
-              </>
-            )}
-          </section>
+              {draft.activeChoice && (
+                <>
+                  <p>{get(d, draft.activeChoice.id).instruction}</p>
+                  {get(d, draft.activeChoice.id).retinoid && (
+                    <p className="hint">
+                      {caution} Для утреннего ухода нужна имеющаяся солнцезащита широкого спектра.
+                    </p>
+                  )}
+                  <a
+                    href="https://www.aad.org/public/everyday-care/skin-care-secrets/anti-aging/retinoid-retinol"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Рекомендации по ретиноидам
+                  </a>
+                  <Toggle
+                    label="Уже применяла эту упаковку и переношу"
+                    value={draft.activeChoice.ready}
+                    change={(ready) => update({ activeChoice: { ...draft.activeChoice!, ready } })}
+                  />
+                  <label>
+                    Частота, разрешённая инструкцией
+                    <select
+                      aria-label="Частота активного ухода"
+                      value={draft.activeChoice.frequency}
+                      onChange={(e) =>
+                        update({
+                          activeChoice: {
+                            ...draft.activeChoice!,
+                            frequency: Number(e.target.value) as 1 | 2,
+                            confirmed: false,
+                          },
+                        })
+                      }
+                    >
+                      <option value={1}>Один вечер в неделю</option>
+                      <option value={2}>Два разнесённых вечера в неделю</option>
+                    </select>
+                  </label>
+                  <Toggle
+                    label="Проверила этикетку, ограничения, частоту и наличие солнцезащиты; согласна на активные вечера"
+                    value={draft.activeChoice.confirmed}
+                    change={(confirmed) =>
+                      update({ activeChoice: { ...draft.activeChoice!, confirmed } })
+                    }
+                  />
+                  {!draft.activeChoice.confirmed && (
+                    <small>
+                      После подтверждения актив появится в расписании. Если средство новое, потребуется
+                      знакомство и проверка переносимости.
+                    </small>
+                  )}
+                </>
+              )}
+            </div>
+          </details>
           <div className="program-savebar">
             <button
               className="primary"
@@ -610,7 +605,9 @@ function WeekSelect({
   start: string
 }) {
   return (
-    <label className="catalog-role">
+    <div className="program-week-select">
+      <button className="icon" aria-label="Предыдущая неделя программы" disabled={week <= 0} onClick={() => setWeek(week - 1)}><ChevronLeft size={20} /></button>
+      <label className="catalog-role">
       Неделя программы
       <select
         aria-label="Неделя программы"
@@ -623,7 +620,9 @@ function WeekSelect({
           </option>
         ))}
       </select>
-    </label>
+      </label>
+      <button className="icon" aria-label="Следующая неделя программы" disabled={week >= weeks - 1} onClick={() => setWeek(week + 1)}><ChevronRight size={20} /></button>
+    </div>
   )
 }
 
@@ -883,6 +882,7 @@ function WeekRows({
         const extras = [...new Set(dayPeriods.flatMap((p) => p.ids))]
           .map((id) => get(d, id))
           .filter((p) => !base(p) && p.kind !== 10)
+        const preview = extras.length ? extras : [...new Set(dayPeriods.flatMap((p) => p.ids))].map((id) => get(d, id))
         return (
           <details className="program-day" key={date}>
             <summary>
@@ -898,6 +898,10 @@ function WeekRows({
                   {dayPeriods.some((p) => p.pending?.length) ? ' · есть условное знакомство' : ''}
                 </small>
                 {testing && <small>Проверка переносимости · {get(d, testing.id).name}</small>}
+                {preview.length > 0 && <span className="program-day-packs" aria-hidden="true">
+                  {preview.slice(0, 3).map((p) => <Bottle key={p.id} p={p} />)}
+                  {preview.length > 3 && <small>+{preview.length - 3}</small>}
+                </span>}
               </span>
             </summary>
             {testing && (

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { MapPin, Camera } from 'lucide-react'
 import {
   doctor,
+  adaptationPaused,
   display,
   evenings,
   events,
@@ -18,99 +19,132 @@ import {
 } from './model'
 import { Choices, Field, Note, Sheet, Toggle, useDiary } from './ui'
 import { Gallery } from './Photos'
-export function Journal({ date, close }: { date: string; close: () => void }) {
+export function Journal({
+  date,
+  close,
+  quick = false,
+}: {
+  date: string
+  close: () => void
+  quick?: boolean
+}) {
   const { d, commit } = useDiary()
   const [skin, set] = useState<Skin>(d.days[date]?.skin ?? {}),
     [spots, map] = useState(d.spots),
     [cycle, toggle] = useState(d.cycles.includes(date))
+  const saving = useRef(false)
   const update = (patch: Partial<Skin>) => set({ ...skin, ...patch })
   const suggestion = eveningInfo(d, date).derived
   const n = skin.newSpots,
     count = onMap({ ...d, spots }, date)
+  function toggleFeel(i: number) {
+    const prev = skin.feel ?? []
+    update({
+      feel: prev.includes(i) ? prev.filter((x) => x !== i) : i ? [...prev.filter(Boolean), i] : [0],
+    })
+  }
   const save = async () => {
-    if (skin.sleep !== undefined && (skin.sleep < 0 || skin.sleep > 24)) return
-    if (
-      await commit((data) => {
-        const row = (data.days[date] ??= {})
-        const answered = Object.values(skin).some(
-          (x) => x !== undefined && x !== '' && (!Array.isArray(x) || x.length),
-        )
-        if (answered) row.skin = skin
-        else {
-          delete row.skin
-          if (!row.pm && !row.am) delete data.days[date]
-        }
-        if (!skin.makeup && row.pm) removeMakeupPlan(row.pm)
-        data.spots = spots
-        if (data.cycle)
-          data.cycles = [...data.cycles.filter((x) => x !== date), ...(cycle ? [date] : [])]
-      })
-    )
-      close()
+    if (saving.current) return
+    saving.current = true
+    try {
+      if (
+        await commit((data) => {
+          const row = (data.days[date] ??= {})
+          const answered = Object.values(skin).some(
+            (x) => x !== undefined && x !== '' && (!Array.isArray(x) || x.length),
+          )
+          if (answered) row.skin = skin
+          else {
+            delete row.skin
+            if (!row.pm && !row.am) delete data.days[date]
+          }
+          if (!skin.makeup && row.pm) removeMakeupPlan(row.pm)
+          data.spots = spots
+          if (data.cycle)
+            data.cycles = [...data.cycles.filter((x) => x !== date), ...(cycle ? [date] : [])]
+        })
+      )
+        close()
+    } finally {
+      saving.current = false
+    }
   }
   return (
     <Sheet title={'Запись · ' + display(date)} close={close}>
-      <h3>Сколько новых воспалений сегодня?</h3>
-      <Choices
-        items={['0', '1', '2', '3', '4+']}
-        selected={n === '4+' ? 4 : Math.min(n ?? -1, 4)}
-        change={(i) =>
-          update({ newSpots: i === 4 ? (n === '4+' ? undefined : '4+') : i === n ? undefined : i })
-        }
-      />
-      {(n === '4+' || Number(n) >= 4) && <Exact initial={n} set={(newSpots) => update({ newSpots })} />}
-      {count > 0 && n !== '4+' && count > (n ?? -1) && (
-        <button className="soft" onClick={() => update({ newSpots: count })}>
-          Взять итог с карты · {count}
-        </button>
+      {quick && (
+        <p className="quick-journal-hint">
+          Отметь то, что заметила сегодня. Можно пропустить любой вопрос.
+        </p>
       )}
-      <h3>Как чувствует себя кожа?</h3>
-      <Choices
-        items={symptoms}
-        selected={skin.feel}
-        change={(i) => {
-          const prev = skin.feel ?? []
-          update({
-            feel: prev.includes(i)
-              ? prev.filter((x) => x !== i)
-              : i
-                ? [...prev.filter(Boolean), i]
-                : [0],
-          })
-        }}
-      />
-      {(doctor(skin) || trouble(skin)) && <p className="hint">{warning}</p>}
-      <h3>Как прошёл вечер?</h3>
-      {suggestion && (
-        <small>По отметкам · {evenings[suggestion]}. Можно подтвердить другой вариант вручную.</small>
+      {quick && adaptationPaused(d, date) && (
+        <p className="hint">Дополнения в уходе сейчас на паузе. Новая запись поможет уточнить план.</p>
       )}
-      {skin.evening && skin.eveningSource !== 'marks' && (
-        <small>
-          Подтверждено вручную
-          {skin.evening !== suggestion
-            ? ' · по шагам ' + (suggestion ? evenings[suggestion] : 'нет отметок')
-            : ''}
-        </small>
-      )}
-      <Choices
-        items={Object.values(evenings)}
-        selected={Object.keys(evenings).indexOf(skin.evening ?? suggestion ?? '')}
-        change={(i) => {
-          const evening = (Object.keys(evenings) as (keyof typeof evenings)[])[i]
-          update({
-            evening: skin.evening === evening ? undefined : evening,
-            eveningSource: skin.evening === evening ? undefined : 'manual',
-          })
-        }}
-      />
-      {skin.evening && (
-        <button
-          className="link"
-          onClick={() => update({ evening: undefined, eveningSource: undefined })}
-        >
-          Использовать отметки ухода
-        </button>
-      )}
+      <div className="quick-journal-fields">
+        <h3>Как чувствует себя кожа?</h3>
+        <Choices items={symptoms.slice(0, 6)} selected={skin.feel} change={toggleFeel} />
+        <details open={skin.feel?.some((i) => i >= 6) || undefined}>
+          <summary>Другие ощущения и сильный дискомфорт</summary>
+          <Choices
+            items={symptoms.slice(6)}
+            selected={skin.feel?.filter((i) => i >= 6).map((i) => i - 6)}
+            change={(i) => toggleFeel(i + 6)}
+          />
+        </details>
+        {(doctor(skin) || trouble(skin)) && <p className="hint">{warning}</p>}
+        <h3>Новые воспаления, по желанию</h3>
+        <Choices
+          items={['0', '1', '2', '3', '4+']}
+          selected={n === '4+' ? 4 : Math.min(n ?? -1, 4)}
+          change={(i) =>
+            update({ newSpots: i === 4 ? (n === '4+' ? undefined : '4+') : i === n ? undefined : i })
+          }
+        />
+        {(n === '4+' || Number(n) >= 4) && (
+          <Exact initial={n} set={(newSpots) => update({ newSpots })} />
+        )}
+        {count > 0 && n !== '4+' && count > (n ?? -1) && (
+          <button className="soft" onClick={() => update({ newSpots: count })}>
+            Взять итог с карты · {count}
+          </button>
+        )}
+      </div>
+      <details open={(!quick && !!skin.evening) || undefined}>
+        <summary>Отметка вечера{suggestion ? ' · ' + evenings[suggestion] : ''}</summary>
+        <div className="stack compact">
+          {suggestion && (
+            <small>
+              По отметкам · {evenings[suggestion]}. Можно подтвердить другой вариант вручную.
+            </small>
+          )}
+          {skin.evening && skin.eveningSource !== 'marks' && (
+            <small>
+              Подтверждено вручную
+              {skin.evening !== suggestion
+                ? ' · по шагам ' + (suggestion ? evenings[suggestion] : 'нет отметок')
+                : ''}
+            </small>
+          )}
+          <Choices
+            items={Object.values(evenings)}
+            selected={Object.keys(evenings).indexOf(skin.evening ?? suggestion ?? '')}
+            change={(i) => {
+              const evening = (Object.keys(evenings) as (keyof typeof evenings)[])[i]
+              update({
+                evening: skin.evening === evening ? undefined : evening,
+                eveningSource: skin.evening === evening ? undefined : 'manual',
+              })
+            }}
+          />
+          {skin.evening && (
+            <button
+              className="link"
+              onClick={() => update({ evening: undefined, eveningSource: undefined })}
+            >
+              Использовать отметки ухода
+            </button>
+          )}
+        </div>
+      </details>
       <details>
         <summary>
           <MapPin size={20} />
@@ -131,31 +165,6 @@ export function Journal({ date, close }: { date: string; close: () => void }) {
         <summary>Заметка и самочувствие</summary>
         <div className="stack">
           <Note label="Заметка" value={skin.note} change={(note) => update({ note })} />
-          <Field
-            label="Сон, часов"
-            type="number"
-            min="0"
-            max="24"
-            value={skin.sleep}
-            change={(v) => update({ sleep: v ? +v : undefined })}
-          />
-          {skin.sleep !== undefined && (skin.sleep < 0 || skin.sleep > 24) && (
-            <small>Выбери от 0 до 24 часов.</small>
-          )}
-          {(['stress', 'touch', 'red'] as const).map((field, i) => (
-            <label key={field}>
-              {['Стресс', 'Хочется трогать кожу', 'Насколько беспокоят следы? Раз в неделю'][i]}
-              <select
-                value={skin[field] ?? ''}
-                onChange={(e) => update({ [field]: e.target.value ? +e.target.value : undefined })}
-              >
-                <option value="">Не отмечено</option>
-                {Array.from({ length: 11 }, (_, n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-          ))}
           <Choices
             items={['Был макияж', 'Без макияжа']}
             selected={skin.makeup === undefined ? -1 : skin.makeup ? 0 : 1}
@@ -165,11 +174,7 @@ export function Journal({ date, close }: { date: string; close: () => void }) {
         </div>
       </details>
       <div className="savebar">
-        <button
-          className="primary"
-          disabled={skin.sleep !== undefined && (skin.sleep < 0 || skin.sleep > 24)}
-          onClick={save}
-        >
+        <button className="primary" onClick={save}>
           Сохранить запись
         </button>
         <button onClick={close}>Позже</button>

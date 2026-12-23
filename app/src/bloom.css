@@ -1532,6 +1532,237 @@ nav button[aria-current] svg {
 .collection-list .product-role {
   color: var(--accent);
 }
+.collection-title {
+  flex-wrap: wrap;
+}
+.collection-tools {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.collection-select {
+  flex: 1 1 150px;
+  min-height: 48px;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+}
+.collection-extra-filter {
+  border: 0;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: #fffdfd;
+}
+.collection-extra-filter:not([open]) > summary {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.collection-extra-filter label {
+  padding-bottom: 12px;
+}
+.collection-status {
+  display: inline-flex;
+  align-self: flex-start;
+  border-radius: 12px;
+  background: #f6edf2;
+  color: #715566;
+  padding: 3px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+.collection-status.status-in-use {
+  background: #e7f2eb;
+  color: #38644f;
+}
+.collection-bulk {
+  position: sticky;
+  top: max(8px, env(safe-area-inset-top));
+  z-index: 2;
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  background: #fff8fb;
+  border: 1px solid #e8cfdc;
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+.bulk-heading,
+.bulk-options,
+.bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.bulk-heading {
+  justify-content: space-between;
+}
+.bulk-heading b {
+  color: var(--wine);
+}
+.bulk-options .link {
+  font-size: 0.83rem;
+}
+.bulk-actions button {
+  flex: 1 1 110px;
+  min-width: 0;
+  min-height: 48px;
+  font-size: 0.93rem;
+  padding: 8px;
+}
+.bulk-message {
+  color: var(--ink);
+  padding: 5px 2px;
+}
+.selection-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  color: var(--wine);
+  border: 1.5px solid #ab6682;
+  border-radius: 50%;
+  background: #fffdfd;
+  transition:
+    background-color var(--fast),
+    color var(--fast),
+    border-color var(--fast);
+}
+.collection-list.shelf .selection-mark {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.collection-list .product.bulk-selected {
+  box-shadow:
+    inset 0 0 0 2px var(--wine),
+    var(--shadow);
+  background: #fcf0f5;
+}
+.bulk-selected .selection-mark {
+  color: white;
+  background: var(--wine);
+  border-color: var(--wine);
+}
+.vanity-product[aria-pressed='true'] .packshot {
+  outline: 2px solid var(--wine);
+  outline-offset: -2px;
+}
+.product-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.product-summary > .packshot,
+.product-summary > .bottle {
+  width: 98px;
+  height: 126px;
+  flex: 0 0 98px;
+}
+.product-summary .grow {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.product-summary h3 {
+  font:
+    500 1.17rem/1.26 Lora,
+    Georgia,
+    serif;
+}
+.product-summary p {
+  font-size: 0.92rem;
+}
+.product-status-panel {
+  padding: 12px;
+  background: #fffdfd;
+  border-radius: 18px;
+}
+.product-status-panel .chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.product-status-panel .chips button {
+  justify-content: center;
+  text-align: center;
+  min-height: 44px;
+  padding: 9px 5px;
+}
+.product-savebar {
+  z-index: 1;
+  background: #fff8fb;
+  padding-bottom: 4px;
+}
+.plan-notices {
+  padding: 4px 14px;
+}
+.calendar-legend {
+  border: 0;
+}
+.calendar-legend > summary {
+  font-size: 0.78rem;
+  min-height: 44px;
+  justify-content: center;
+  color: var(--muted);
+}
+.calendar-legend .legend {
+  margin-top: 4px;
+}
+.skin-progress-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.skin-progress-counts > div {
+  background: #f8edf3;
+  border-radius: 16px;
+  padding: 12px;
+  min-width: 0;
+}
+.skin-progress-counts strong {
+  display: block;
+  color: var(--wine);
+  font:
+    500 clamp(1.2rem, 5vw, 1.7rem)/1.2 Lora,
+    Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
+.skin-progress-counts small {
+  margin-top: 5px;
+}
+.progress-chart-details > summary,
+.photo-comparison > summary {
+  color: var(--wine);
+  font-weight: 700;
+}
+.photo-comparison > summary {
+  padding-block: 0;
+}
+.photo-comparison[open] > summary {
+  margin-bottom: 12px;
+}
+@media (max-width: 365px) {
+  .collection-tools .collection-select {
+    font-size: 0.83rem;
+  }
+  .bulk-actions button {
+    flex-basis: 100px;
+  }
+  .skin-progress-counts {
+    gap: 8px;
+  }
+  .skin-progress-counts > div {
+    padding: 9px;
+  }
+}
+@media (max-height: 500px) {
+  .collection-bulk {
+    position: static;
+  }
+}
 
 /* Календарь в духе бумажного ежедневника. */
 .month-card {

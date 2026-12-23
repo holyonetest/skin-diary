@@ -19,6 +19,8 @@ import {
 } from 'lucide-react'
 import {
   symptoms,
+  adaptationPaused,
+  base,
   caution,
   changeMark,
   dateOf,
@@ -37,13 +39,12 @@ import {
   doctor,
   evenings,
   eveningInfo,
-  latestFeel,
   type Diary,
   type Period,
   type Product,
   type Session,
 } from './model'
-import { Choices, PeriodSwitch, Sheet, useDiary, Toggle } from './ui'
+import { PeriodSwitch, Sheet, Switch, useDiary, Toggle } from './ui'
 import { Bottle } from './Bottle'
 import { Countdown, Detail, List, Plan } from './Catalog'
 import { Journal } from './Journal'
@@ -62,7 +63,6 @@ export function Routine({
 }) {
   const { d, commit, today } = useDiary()
   const [confirmed, confirm] = useState<string[]>([])
-  const [entryDate, setEntryDate] = useState(date)
   const [sheet, open] = useState(''),
     [id, pick] = useState(''),
     [other, select] = useState<Product>()
@@ -97,11 +97,16 @@ export function Routine({
     select(undefined)
     pick('')
     confirm([])
-    setEntryDate(date)
     guide(false)
   }
   const future = date > today
   const title = short ? 'Короткий вечер' : period ? 'Вечерний уход' : 'Утренний уход'
+  const observation = [
+    skin?.feel?.length ? skin.feel.map((i) => symptoms[i]).join(', ') : undefined,
+    skin?.newSpots !== undefined ? 'Новые воспаления · ' + skin.newSpots : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const change = async (fn: (s: Session) => void, prompt = false) => {
     const s = structuredClone(state)
     fn(s)
@@ -157,17 +162,16 @@ export function Routine({
   }
   return (
     <>
-      {!calendar && <TodayIntroduction date={date} />}
-      {r.program && next && date === today && (
-        <button
-          className="primary program-start"
-          onClick={() => {
-            guide(true)
-            pick(next)
-            open('step')
-          }}
-        >
-          <Play size={18} /> {done ? 'Продолжить уход' : 'Начать уход'}
+      {!calendar && !future && (
+        <button className="today-journal" onClick={() => open('journal')}>
+          <span className="today-journal-icon">
+            <Heart size={20} />
+          </span>
+          <span className="grow">
+            <b>Запись о коже</b>
+            <small>{observation || 'Как чувствует себя кожа?'}</small>
+          </span>
+          {observation ? <ChevronRight size={20} /> : <Plus size={20} />}
         </button>
       )}
       <section className={'card care ' + (done === shown.length && done ? 'complete' : '')}>
@@ -195,15 +199,44 @@ export function Routine({
           <i style={{ transform: `scaleX(${done / (shown.length || 1)})` }} />
         </div>
 
-        {r.program && (
+        {r.program && (short || adaptationPaused(d, date)) && (
           <p className="program-reason">
             <Sparkles size={16} />
-            {short
-              ? 'Оставлены базовые шаги'
-              : trouble(latestFeel(d, date))
-                ? 'Дополнения на паузе · уточни самочувствие сегодня'
-                : 'Согласованная программа · причины в карточках шагов'}
+            {short ? 'Оставлены базовые шаги' : 'Дополнения на паузе · уточни самочувствие сегодня'}
           </p>
+        )}
+        {!calendar && date === today && next && (
+          <div className="next-care">
+            <span className="next-care-caption">
+              Следующий шаг · {shown.indexOf(next) + 1} из {shown.length}
+            </span>
+            <div className="next-care-name">
+              <b>{label(get(d, proposed(next)))}</b>
+              <small>{get(d, proposed(next)).name}</small>
+            </div>
+            <button
+              className="primary program-start"
+              onClick={() => {
+                guide(true)
+                pick(next)
+                open('step')
+              }}
+            >
+              <Play size={18} /> {marks.length ? 'Продолжить уход' : 'Начать уход'}
+            </button>
+          </div>
+        )}
+        {!calendar && period === 1 && !future && (
+          <button
+            className="soft short-care"
+            onClick={() =>
+              change((s) => {
+                s.short = !short
+              })
+            }
+          >
+            <CloudMoon size={18} /> {short ? 'Вернуть полный уход' : 'Я устала'}
+          </button>
         )}
         {short && <p className="subtle">Сегодня можно короче. Если был макияж, сначала сними его.</p>}
         {shown.map((code, i) => {
@@ -212,9 +245,7 @@ export function Routine({
           return (
             <div
               className={
-                'step ' +
-                (m?.done ? 'taken' : '') +
-                (r.program && next === code && !future ? ' next-step' : '')
+                'step ' + (m?.done ? 'taken' : '') + (next === code && !future ? ' next-step' : '')
               }
               key={product.id}
             >
@@ -241,12 +272,7 @@ export function Routine({
                   </b>
                   {product.id !== code && <small className="proposal">Предложено</small>}
                   {m && !m.done && <small>Пропущено</small>}
-                  {r.program && next === code && !future && (
-                    <small className="proposal">Следующий шаг</small>
-                  )}
-                  {r.program && next === code && r.explanations[code] && !future && (
-                    <small>{r.explanations[code]}</small>
-                  )}
+                  {next === code && !future && <small className="proposal">Следующий шаг</small>}
                 </span>
               </button>
               {!future && (
@@ -289,17 +315,25 @@ export function Routine({
           </button>
         )}
       </section>
-      {notes.map((t) => (
-        <p className="hint" key={t}>
-          {t}
-        </p>
-      ))}
+      {notes.length === 1 && <p className="hint">{notes[0]}</p>}
+      {notes.length > 1 && (
+        <details className="card plan-notices">
+          <summary>Почему изменился уход · {notes.length}</summary>
+          <div className="stack compact">
+            {notes.map((t) => (
+              <p className="hint" key={t}>
+                {t}
+              </p>
+            ))}
+          </div>
+        </details>
+      )}
       {!future && (
         <>
           <div className="stack compact actions">
             {shown.length > 0 && (
               <button
-                className={r.program && next && date === today ? 'soft' : 'primary'}
+                className={(next && date === today) || finished ? 'soft' : 'primary'}
                 onClick={() => (pending.length > 1 ? open('confirm') : complete())}
                 disabled={finished && !done}
               >
@@ -307,7 +341,7 @@ export function Routine({
                 {finished ? 'Снять отметки' : 'Отметить все шаги'}
               </button>
             )}
-            {period === 1 && (
+            {calendar && period === 1 && (
               <button
                 className="soft"
                 onClick={() =>
@@ -320,11 +354,6 @@ export function Routine({
                 {short ? 'Вернуть полный уход' : 'Я устала'}
               </button>
             )}
-            {r.program && date === today && (
-              <button className="soft" onClick={() => open('feel')}>
-                <Heart size={18} /> Как кожа чувствует себя сегодня?
-              </button>
-            )}
             {photoDue && period === 1 && (
               <button className="soft" onClick={() => open('photo')}>
                 Добавить снимок для сравнения
@@ -332,58 +361,32 @@ export function Routine({
             )}
           </div>
           <div className="day-aside stack">
-            <div className="diary-action">
-              <button className="row" onClick={() => open('journal')}>
-                <span className="book">
-                  <NotebookPen />
-                </span>
-                <span className="grow">
-                  Запись о коже
-                  <small>
-                    {calendar
-                      ? 'Посмотреть или изменить'
-                      : evening.status
-                        ? 'Вечер · ' +
-                          evenings[evening.status] +
-                          (evening.manual ? ' (вручную)' : ' (по шагам)')
-                        : skin?.newSpots !== undefined
-                          ? 'Новые воспаления · ' + skin.newSpots
-                          : 'Как ты себя чувствуешь?'}
-                  </small>
-                </span>
-                {evening.status ? <ChevronRight /> : <Plus />}
-              </button>
-              {!calendar && (
-                <div className="week">
-                  <small>Записи за неделю</small>
-                  <div>
-                    {Array.from({ length: 7 }, (_, i) => {
-                      const x = shift(date, i - 6),
-                        filled = d.days[x]?.skin?.newSpots !== undefined
-                      return (
-                        <button
-                          key={x}
-                          className={filled ? 'filled' : ''}
-                          onClick={() => {
-                            setEntryDate(x)
-                            open('journal')
-                          }}
-                        >
-                          {display(x, { weekday: 'short' })}
-                          <i>{filled ? <Check size={14} aria-hidden="true" /> : Number(x.slice(-2))}</i>
-                          <span className="sr-only">
-                            {' '}
-                            {filled ? display(x) : display(x).replace(/^\d+\s+/, '')}
-                            {filled ? ', есть запись' : ', нет записи'}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
+            {calendar && (
+              <div className="diary-action">
+                <button className="row" onClick={() => open('journal')}>
+                  <span className="book">
+                    <NotebookPen />
+                  </span>
+                  <span className="grow">
+                    Запись о коже
+                    <small>
+                      {calendar
+                        ? 'Посмотреть или изменить'
+                        : evening.status
+                          ? 'Вечер · ' +
+                            evenings[evening.status] +
+                            (evening.manual ? ' (вручную)' : ' (по шагам)')
+                          : skin?.newSpots !== undefined
+                            ? 'Новые воспаления · ' + skin.newSpots
+                            : 'Как ты себя чувствуешь?'}
+                    </small>
+                  </span>
+                  {evening.status ? <ChevronRight /> : <Plus />}
+                </button>
+              </div>
+            )}
             {!calendar && <ProgramCard date={date} />}
+            {!calendar && <TodayIntroduction date={date} />}
             {(trouble(skin) || doctor(skin)) && <p className="hint">{warning}</p>}
             {!calendar && !d.started && <Setup />}
           </div>
@@ -452,15 +455,24 @@ export function Routine({
         </Sheet>
       )}
       {sheet === 'plan' && <Plan date={date} initial={period} close={close} />}
-      {sheet === 'feel' && <FeelCheck date={date} close={close} />}
       {sheet === 'photo' && (
         <Sheet title="Фото для сравнения" close={close}>
           <Gallery date={date} add />
         </Sheet>
       )}
-      {sheet === 'journal' && <Journal date={entryDate} close={close} />}
+      {sheet === 'journal' && <Journal date={date} close={close} quick={!calendar} />}
       {sheet === 'step' && (
         <Sheet title={label(p)} close={close}>
+          {guided && shown.includes(id) && (
+            <div className="guided-progress">
+              <small>
+                Шаг {shown.indexOf(id) + 1} из {shown.length}
+              </small>
+              <span className="ritual-track" aria-hidden="true">
+                <i style={{ transform: `scaleX(${done / shown.length})` }} />
+              </span>
+            </div>
+          )}
           <div className="showcase">
             <Bottle p={p} />
             <b>{p.name}</b>
@@ -495,7 +507,7 @@ export function Routine({
                   change((s) => {
                     if (mark(id) && !mark(id)?.done) changeMark(s, id)
                     else record(s, id, false)
-                  })
+                  }, guided)
                 }
               >
                 <CircleMinus />
@@ -571,45 +583,6 @@ export function Routine({
     </>
   )
 }
-function FeelCheck({ date, close }: { date: string; close: () => void }) {
-  const { d, commit } = useDiary()
-  const [feel, set] = useState(d.days[date]?.skin?.feel ?? [])
-  return (
-    <Sheet title="Как чувствует себя кожа?" close={close}>
-      {trouble(latestFeel(d, date)) && (
-        <p className="hint">
-          В прошлой записи был выраженный дискомфорт. Уточни самочувствие, чтобы программа могла
-          обновиться.
-        </p>
-      )}
-      <Choices
-        items={symptoms}
-        selected={feel}
-        change={(i) =>
-          set(feel.includes(i) ? feel.filter((x) => x !== i) : i ? [...feel.filter(Boolean), i] : [0])
-        }
-      />
-      {(trouble({ feel }) || doctor({ feel })) && <p className="hint">{warning}</p>}
-      <button
-        className="primary"
-        onClick={async () => {
-          if (
-            await commit((data) => {
-              const row = (data.days[date] ??= {})
-              ;(row.skin ??= {}).feel = feel
-            })
-          )
-            close()
-        }}
-      >
-        Обновить предложения
-      </button>
-      <button className="link" onClick={close}>
-        Позже
-      </button>
-    </Sheet>
-  )
-}
 function status(d: Diary, date: string, period: Period, today: string) {
   const row = d.days[date],
     ev = period && eveningInfo(d, date).status
@@ -625,11 +598,100 @@ function status(d: Diary, date: string, period: Period, today: string) {
 }
 const labels = ['Нет данных', 'Выполнено', 'Частично', 'Пропуск', 'План'],
   symbols = ['·', '✓', '◐', '–', '○']
+
+function WeekSchedule({
+  date,
+  period: selectedPeriod,
+  select,
+  setPeriod,
+}: {
+  date: string
+  period: Period
+  select: (date: string) => void
+  setPeriod: (period: Period) => void
+}) {
+  const { d, today } = useDiary()
+  const start = shift(date, -((dateOf(date).getDay() + 6) % 7))
+  return (
+    <section className="card schedule-week" aria-label="Расписание на неделю">
+      <div className="schedule-week-head">
+        <button aria-label="Предыдущая неделя" onClick={() => select(shift(date, -7))}>
+          <ChevronLeft />
+        </button>
+        <button
+          className="schedule-range"
+          onClick={() => select(today)}
+          aria-label="Вернуться к текущей неделе"
+        >
+          {display(start)} — {display(shift(start, 6))}
+        </button>
+        <button aria-label="Следующая неделя" onClick={() => select(shift(date, 7))}>
+          <ChevronRight />
+        </button>
+      </div>
+      <div className="schedule-week-labels">
+        <span>День</span>
+        <span>
+          <Sun size={15} /> Утро
+        </span>
+        <span>
+          <Moon size={15} /> Вечер
+        </span>
+      </div>
+      {Array.from({ length: 7 }, (_, i) => {
+        const day = shift(start, i)
+        return (
+          <div key={day} className={'schedule-day' + (day === date ? ' selected-day' : '')}>
+            <div className="schedule-date">
+              <small>{display(day, { weekday: 'short' })}</small>
+              <b>{Number(day.slice(-2))}</b>
+              {day === today && <span>Сегодня</span>}
+            </div>
+            {([0, 1] as const).map((period) => {
+              const r = routine(d, day, period)
+              const products = [...new Set(day < today ? r.actual.map((p) => p.id) : r.shown)].map(
+                (id) => get(d, id),
+              )
+              const ordered = [...products.filter((p) => !base(p)), ...products.filter(base)]
+              const pending = r.pending.length
+              const state = status(d, day, period, today)
+              return (
+                <button
+                  key={period}
+                  className="schedule-period"
+                  aria-pressed={day === date && period === selectedPeriod}
+                  aria-label={`${display(day)}, ${period ? 'вечер' : 'утро'} · ${labels[state]} · ${products.map((p) => p.name).join(', ') || 'Нет средств'}${pending ? ', есть условное знакомство' : ''}`}
+                  onClick={() => {
+                    select(day)
+                    setPeriod(period)
+                  }}
+                >
+                  <span className="schedule-packs" aria-hidden="true">
+                    {ordered.slice(0, 2).map((p) => (
+                      <Bottle key={p.id} p={p} />
+                    ))}
+                    {ordered.length > 2 && <small>+{ordered.length - 2}</small>}
+                  </span>
+                  <small>
+                    {symbols[state]} {labels[state]}
+                  </small>
+                  {pending > 0 && <small className="schedule-pending">Знакомство · {pending}</small>}
+                </button>
+              )
+            })}
+          </div>
+        )
+      })}
+      <small>Выбери утро или вечер, чтобы открыть шаги и изменить будущий план.</small>
+    </section>
+  )
+}
 export function Calendar({ initialDate }: { initialDate?: string }) {
   const { today, d } = useDiary()
   const [date, select] = useState(initialDate ?? today),
     [period, set] = useState<Period>(1),
-    [direction, setDirection] = useState(0)
+    [direction, setDirection] = useState(0),
+    [calendarView, setCalendarView] = useState(1)
   const swipe = useRef<{ x: number; y: number; horizontal: boolean } | null>(null)
   const lastSwipe = useRef(-Infinity)
   const start = date.slice(0, 8) + '01',
@@ -678,85 +740,94 @@ export function Calendar({ initialDate }: { initialDate?: string }) {
     evening = eveningInfo(d, date)
   return (
     <>
-      <section className="card month-card">
-        <div className="flex justify-between items-center">
-          <button aria-label="Предыдущий месяц" onClick={() => month(-1)}>
-            <ChevronLeft />
-          </button>
-          <button
-            className="month"
-            aria-label={display(start, { month: 'long', year: 'numeric' }) + ', перейти к сегодня'}
-            onClick={() => select(today)}
+      <ProgramCard date={today} />
+      <Switch labels={['Неделя', 'Месяц']} index={calendarView} change={setCalendarView} />
+      {calendarView === 0 ? (
+        <WeekSchedule date={date} period={period} select={select} setPeriod={set} />
+      ) : (
+        <section className="card month-card">
+          <div className="flex justify-between items-center">
+            <button aria-label="Предыдущий месяц" onClick={() => month(-1)}>
+              <ChevronLeft />
+            </button>
+            <button
+              className="month"
+              aria-label={display(start, { month: 'long', year: 'numeric' }) + ', перейти к сегодня'}
+              onClick={() => select(today)}
+            >
+              {display(start, { month: 'long', year: 'numeric' }).replace(/^\p{L}/u, (letter) =>
+                letter.toUpperCase(),
+              )}
+            </button>
+            <button aria-label="Следующий месяц" onClick={() => month(1)}>
+              <ChevronRight />
+            </button>
+          </div>
+          <div
+            className={'grid7 ' + (direction > 0 ? 'month-forward' : direction < 0 ? 'month-back' : '')}
+            key={start}
+            onPointerDown={dragStart}
+            onPointerMove={dragMove}
+            onPointerUp={dragEnd}
+            onPointerCancel={(e) => dragEnd(e, true)}
           >
-            {display(start, { month: 'long', year: 'numeric' }).replace(/^\p{L}/u, (letter) =>
-              letter.toUpperCase(),
-            )}
-          </button>
-          <button aria-label="Следующий месяц" onClick={() => month(1)}>
-            <ChevronRight />
-          </button>
-        </div>
-        <div
-          className={'grid7 ' + (direction > 0 ? 'month-forward' : direction < 0 ? 'month-back' : '')}
-          key={start}
-          onPointerDown={dragStart}
-          onPointerMove={dragMove}
-          onPointerUp={dragEnd}
-          onPointerCancel={(e) => dragEnd(e, true)}
-        >
-          {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((x) => (
-            <small key={x}>{x}</small>
-          ))}
-          {Array.from({ length: (first.getDay() + 6) % 7 }, (_, i) => (
-            <span key={'w' + i} />
-          ))}
-          {Array.from({ length: count }, (_, i) => {
-            const x = shift(start, i),
-              am = status(d, x, 0, today),
-              pm = status(d, x, 1, today),
-              manual = eveningInfo(d, x).manual
-            return (
-              <button
-                aria-pressed={x === date}
-                className={'calendar-day day-am-' + am + ' day-pm-' + pm}
-                aria-label={
-                  display(x) +
-                  ', утро ' +
-                  labels[am] +
-                  ', вечер ' +
-                  labels[pm] +
-                  (manual ? ', подтверждено вручную' : '')
-                }
-                key={x}
-                onClick={(e) => {
-                  if (e.detail && performance.now() - lastSwipe.current < 350) return
-                  select(x)
-                }}
-              >
-                <span className={x === today ? 'now' : ''}>{i + 1}</span>
-                <small aria-hidden="true">
-                  <i>{symbols[am]}</i>
-                  <i>
-                    {symbols[pm]}
-                    {manual ? '*' : ''}
-                  </i>
-                </small>
-              </button>
-            )
-          })}
-        </div>
-        <small className="legend">
-          <Sun size={15} /> Утро <Moon size={15} /> Вечер
-        </small>
-        <small className="legend">
-          {labels.map((l, i) => (
-            <span key={l}>
-              {symbols[i]} {l}
-            </span>
-          ))}
-          <span>* вручную</span>
-        </small>
-      </section>
+            {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((x) => (
+              <small key={x}>{x}</small>
+            ))}
+            {Array.from({ length: (first.getDay() + 6) % 7 }, (_, i) => (
+              <span key={'w' + i} />
+            ))}
+            {Array.from({ length: count }, (_, i) => {
+              const x = shift(start, i),
+                am = status(d, x, 0, today),
+                pm = status(d, x, 1, today),
+                manual = eveningInfo(d, x).manual
+              return (
+                <button
+                  aria-pressed={x === date}
+                  className={'calendar-day day-am-' + am + ' day-pm-' + pm}
+                  aria-label={
+                    display(x) +
+                    ', утро ' +
+                    labels[am] +
+                    ', вечер ' +
+                    labels[pm] +
+                    (manual ? ', подтверждено вручную' : '')
+                  }
+                  key={x}
+                  onClick={(e) => {
+                    if (e.detail && performance.now() - lastSwipe.current < 350) return
+                    select(x)
+                  }}
+                >
+                  <span className={x === today ? 'now' : ''}>{i + 1}</span>
+                  <small aria-hidden="true">
+                    <i>{symbols[am]}</i>
+                    <i>
+                      {symbols[pm]}
+                      {manual ? '*' : ''}
+                    </i>
+                  </small>
+                </button>
+              )
+            })}
+          </div>
+          <small className="legend">
+            <Sun size={15} /> Утро <Moon size={15} /> Вечер
+          </small>
+          <details className="calendar-legend">
+            <summary>Обозначения</summary>
+            <small className="legend">
+              {labels.map((l, i) => (
+                <span key={l}>
+                  {symbols[i]} {l}
+                </span>
+              ))}
+              <span>* вручную</span>
+            </small>
+          </details>
+        </section>
+      )}
       <div className="date-ribbon">
         <button aria-label="Предыдущий день" onClick={() => select(shift(date, -1))}>
           <ChevronLeft size={20} />
@@ -803,7 +874,6 @@ export function Calendar({ initialDate }: { initialDate?: string }) {
         </section>
       )}
       <PeriodSwitch period={period} set={set} />
-      <ProgramCard date={date} />
       <Routine key={date + period} date={date} period={period} calendar />
     </>
   )

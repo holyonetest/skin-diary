@@ -1,25 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import {
-  House,
-  CalendarDays,
-  ShoppingBag,
-  ChartNoAxesColumn,
-  Settings as Gear,
-  Bell,
-  Flower2,
-} from 'lucide-react'
-import { clock, display, eveningInfo, local, type Diary, type Period } from './model'
+import { House, CalendarDays, ShoppingBag, Settings as Gear, Bell, Flower2 } from 'lucide-react'
+import { clock, currentProgram, display, local, routine, type Diary, type Period } from './model'
 import { read, save } from './storage'
 import { Context, PeriodSwitch, type Commit } from './ui'
-import { Calendar, Routine } from './Routine'
 import { Settings } from './Settings'
-import { Catalog } from './Catalog'
-import { Progress } from './Trends'
+import { SimpleCatalog, SimpleSchedule, SimpleToday } from './SimpleCare'
+import { adaptiveEnd, migrateAdaptive, syncAdaptive } from './adaptive'
 import './styles.css'
 import './bloom.css'
-const tabs = ['Сегодня', 'Календарь', 'Косметичка', 'Прогресс']
-const icons = [House, CalendarDays, ShoppingBag, ChartNoAxesColumn]
+import './simple.css'
+const tabs = ['Сегодня', 'Расписание', 'Косметичка']
+const icons = [House, CalendarDays, ShoppingBag]
 function App() {
   const [d, set] = useState<Diary>(),
     [error, fail] = useState(''),
@@ -34,7 +26,18 @@ function App() {
     current = useRef<Diary>(undefined)
   useEffect(() => {
     read()
-      .then((data) => {
+      .then(async (data) => {
+        const date = local()
+        const changed = migrateAdaptive(data, date)
+        if (
+          changed ||
+          (currentProgram(data, date)?.mode === 'adaptive' &&
+            (currentProgram(data, date)?.strategy !== 'automatic' ||
+              currentProgram(data, date)?.end !== adaptiveEnd(data, date)))
+        ) {
+          syncAdaptive(data, date)
+          await save(data)
+        }
         current.current = data
         set(data)
       })
@@ -73,6 +76,8 @@ function App() {
     try {
       const next = structuredClone(current.current)
       fn(next)
+      migrateAdaptive(next, today)
+      syncAdaptive(next, today)
       fail('')
       await save(next, media)
       set(next)
@@ -90,6 +95,14 @@ function App() {
     }
   }
   const loaded = !!d
+  useEffect(() => {
+    if (
+      loaded &&
+      currentProgram(current.current!, today)?.mode === 'adaptive' &&
+      currentProgram(current.current!, today)?.end !== adaptiveEnd(current.current!, today)
+    )
+      void commit(() => {})
+  }, [today, loaded])
   useEffect(() => {
     const nav = document.querySelector('nav')
     if (!nav) return
@@ -112,39 +125,33 @@ function App() {
     )
   const settings = (backup = false) => show(backup ? 'backup' : 'settings')
   const reminder =
-    d.reminder &&
-    clock(now) >= d.reminder &&
+    tab !== 0 &&
+    !!currentProgram(d, today) &&
+    clock(now) >= (auto ? d.evening : (d.morning ?? '08:00')) &&
     !d.pause &&
-    hidden !== today &&
-    !['full', 'short', 'skipped'].includes(eveningInfo(d, today).status ?? '')
+    hidden !== today + auto &&
+    !routine(d, today, auto).finished &&
+    routine(d, today, auto).shown.length > 0
   const openDay = (date: string) => {
     selectDate(date)
     show('')
     go(1)
     window.scrollTo(0, 0)
   }
-  const CoverIcon = icons[tab]
   return (
     <Context.Provider value={{ d, commit, today, settings, error, openDay }}>
-      <main key={tab} className={'stack page page-' + tab + ' ' + (!tab && period ? 'dusk' : '')}>
-        <header className="cover">
-          {!tab ? (
-            <div className="art" aria-hidden="true" />
-          ) : (
-            <div className="cover-mark" aria-hidden="true">
-              <CoverIcon />
-            </div>
-          )}
+      <main key={tab} className={'stack simple-page page-' + tab + ' ' + (!tab && period ? 'dusk' : '')}>
+        <header className="simple-header">
           <div className="flex items-center justify-between">
             <div className="signature">
               <Flower2 size={20} aria-hidden="true" />
-              <span>{tab ? 'Дневник ухода' : 'Сегодня'}</span>
+              <span>Дневник ухода</span>
             </div>
             <button className="gear" aria-label="Настройки" onClick={() => settings()}>
               <Gear />
             </button>
           </div>
-          <div className="hello">
+          <div className="simple-title">
             <h1>
               {tab ? (
                 tabs[tab]
@@ -168,29 +175,27 @@ function App() {
           <button
             className="soft"
             onClick={() => {
-              dismiss(today)
+              dismiss(today + auto)
               go(0)
-              switchTo(1)
+              switchTo(auto)
             }}
           >
             <Bell size={19} />
-            Время вечернего ухода
+            {auto ? 'Время вечернего ухода' : 'Время утреннего ухода'}
           </button>
         )}
         {tab === 0 ? (
-          <div className="today-layout">
+          <div className="stack compact">
             <PeriodSwitch period={period} set={switchTo} />
-            <Routine key={today + period} date={today} period={period} />
+            <SimpleToday key={today + period} period={period} />
           </div>
         ) : tab === 1 ? (
-          <Calendar key={calendarDate ?? 'today'} initialDate={calendarDate} />
-        ) : tab === 2 ? (
-          <Catalog />
+          <SimpleSchedule key={calendarDate ?? 'today'} initialDate={calendarDate} />
         ) : (
-          <Progress />
+          <SimpleCatalog />
         )}
       </main>
-      <nav aria-label="Вкладки">
+      <nav aria-label="Вкладки" className="simple-nav">
         <div>
           <span
             className="nav-runner"

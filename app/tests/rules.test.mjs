@@ -9,6 +9,7 @@ import {
   original,
   reason,
   retire,
+  setCollectionStatus,
   routine,
   setPlan,
   shift,
@@ -81,6 +82,32 @@ test('закончившееся средство исчезает с полки
   assert.equal(routine(d, date, 0).actual[0].id, 'P01')
   assert.deepEqual(routine(d, tomorrow, 0).shown, ['P02'])
   assert.deepEqual(routine(d, shift(date, 2), 0).shown, ['P05'])
+})
+test('массовый статус убирает средства из плана, сохраняет отметки и не меняет чужие статусы', () => {
+  const d = initial()
+  setPlan(d, date, 0, false, ['P01', 'P02', 'P05'])
+  setPlan(d, tomorrow, 1, true, ['P01', 'P05'])
+  get(d, 'P02').status = 'Новые'
+  const s = routine(d, date, 0).state
+  changeMark(s, 'P01', true)
+  d.days[date] = { am: s }
+  assert.deepEqual(setCollectionStatus(d, ['P01', 'P05'], 'Отложены', date), { changed: 2, blocked: [] })
+  assert.equal(get(d, 'P01').status, 'Отложены')
+  assert.equal(get(d, 'P05').status, 'Отложены')
+  assert.equal(get(d, 'P02').status, 'Новые')
+  assert.equal(routine(d, date, 0).actual[0].id, 'P01')
+  assert.deepEqual(routine(d, tomorrow, 0).shown, ['P02'])
+  assert.deepEqual(routine(d, tomorrow, 1).shown, [])
+  assert.deepEqual(setCollectionStatus(d, ['P01', 'P05'], 'Отложены', date), { changed: 0, blocked: [] })
+  assert.equal(get(d, 'P01').changes.length, 1)
+  get(d, 'P05').remaining = 0
+  get(d, 'P02').expiry = shift(date, -1)
+  assert.deepEqual(setCollectionStatus(d, ['P01', 'P02', 'P05'], 'В уходе', date), {
+    changed: 1,
+    blocked: ['P02', 'P05'],
+  })
+  assert.equal(get(d, 'P01').status, 'В уходе')
+  assert.equal(get(d, 'P05').status, 'Отложены')
 })
 test('11 дней воспаления, 37 дней следа, неизвестное начало и незавершённое наблюдение', () => {
   const d = initial()

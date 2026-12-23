@@ -1,13 +1,11 @@
 import { useState, useEffect } from 'react'
-import { Archive, Bell, CalendarHeart, Download, Heart, Settings2, Trash2 } from 'lucide-react'
+import { Archive, Bell, Download, Heart, Trash2 } from 'lucide-react'
 import { expires, get, local, routine, setPlan } from './model'
 import { Field, Row, Sheet, Toggle, useDiary } from './ui'
 import { pack, unpack, wipe } from './storage'
 import { Bottle } from './Bottle'
-import { Plan } from './Catalog'
-import { ProgramSheet } from './ProgramWizard'
 
-function calendarFile(time: string) {
+function calendarFile(time: string, period: 'утреннего' | 'вечернего' = 'вечернего') {
   const start = local().replaceAll('-', '') + 'T' + time.replace(':', '') + '00'
   const stamp = new Date().toISOString().replaceAll('-', '').replaceAll(':', '').split('.')[0] + 'Z'
   const content = [
@@ -20,10 +18,10 @@ function calendarFile(time: string) {
     'DTSTART:' + start,
     'DURATION:PT5M',
     'RRULE:FREQ=DAILY',
-    'SUMMARY:Время вечернего ухода',
+    'SUMMARY:Время ' + period + ' ухода',
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
-    'DESCRIPTION:Время вечернего ухода',
+    'DESCRIPTION:Время ' + period + ' ухода',
     'TRIGGER:PT0S',
     'END:VALARM',
     'END:VEVENT',
@@ -138,9 +136,15 @@ function Welcome({ close }: { close: () => void }) {
   )
 }
 export function Settings({ close, backup = false }: { close: () => void; backup?: boolean }) {
-  const { d, commit, today } = useDiary()
+  const { d, commit } = useDiary()
   const [panel, show] = useState(backup ? 'backup' : ''),
-    [form, set] = useState({ name: d.name, evening: d.evening, reminder: d.reminder, pause: d.pause }),
+    [form, set] = useState({
+      name: d.name,
+      morning: d.morning ?? '08:00',
+      evening: d.evening,
+      reminder: d.reminder,
+      pause: d.pause,
+    }),
     [msg, tell] = useState('')
   const update = (patch: Partial<typeof form>) => {
     set({ ...form, ...patch })
@@ -152,7 +156,13 @@ export function Settings({ close, backup = false }: { close: () => void; backup?
     <Sheet title="Настройки" close={close}>
       <Field label="Имя для приветствия" value={form.name} change={(name) => update({ name })} />
       <Field
-        label="Вечер начинается в"
+        label="Время утреннего ухода"
+        type="time"
+        value={form.morning}
+        change={(morning) => update({ morning })}
+      />
+      <Field
+        label="Время вечернего ухода"
         type="time"
         value={form.evening}
         change={(evening) => update({ evening })}
@@ -161,12 +171,6 @@ export function Settings({ close, backup = false }: { close: () => void; backup?
         <Bell size={20} />
         Напоминание
       </h3>
-      <Field
-        label="Время, по желанию"
-        type="time"
-        value={form.reminder}
-        change={(x) => update({ reminder: x || undefined })}
-      />
       <Toggle
         label="Приостановить напоминания"
         value={form.pause}
@@ -174,14 +178,16 @@ export function Settings({ close, backup = false }: { close: () => void; backup?
       />
       <small>
         Подсказка появляется в открытом дневнике. Фоновая доставка отключена. Для сигнала при закрытом
-        приложении создай в «Напоминаниях» iPhone задачу «Время вечернего ухода» с ежедневным повтором
-        {form.reminder ? ' в ' + form.reminder : ''}.
+        приложении можно импортировать ежедневные события в календарь iPhone.
       </small>
-      {form.reminder && !form.pause && (
+      {!form.pause && (
         <>
-          <button className="soft" onClick={() => calendarFile(form.reminder!)}>
+          <button className="soft" onClick={() => calendarFile(form.morning, 'утреннего')}>
+            <Download size={19} /> Утреннее напоминание для календаря
+          </button>
+          <button className="soft" onClick={() => calendarFile(form.evening)}>
             <Download size={19} />
-            Напоминание для календаря
+            Вечернее напоминание для календаря
           </button>
           <small>
             Файл .ics с ежедневным сигналом. Импортируй его в календарь с поддержкой напоминаний. Пауза и
@@ -191,10 +197,16 @@ export function Settings({ close, backup = false }: { close: () => void; backup?
       )}
       <button
         className="primary"
-        disabled={!form.evening}
+        disabled={!form.evening || !form.morning || form.morning >= form.evening}
         onClick={async () => {
           if (
-            await commit((data) => Object.assign(data, form, { name: form.name.trim(), started: true }))
+            await commit((data) =>
+              Object.assign(data, form, {
+                name: form.name.trim(),
+                reminder: form.evening,
+                started: true,
+              }),
+            )
           )
             tell('Настройки сохранены')
         }}
@@ -202,47 +214,15 @@ export function Settings({ close, backup = false }: { close: () => void; backup?
         Сохранить настройки
       </button>
       {msg && <small role="status">{msg}</small>}
-      <Row click={() => show('plan')}>
-        <Settings2 />
-        План ухода
-      </Row>
-      <Row click={() => show('program')}>
-        <Heart /> Умная программа ухода
-      </Row>
-      <h3 className="flex gap-2 items-center">
-        <CalendarHeart />
-        Цикл
-      </h3>
-      <Toggle
-        label="Отмечать начало цикла"
-        value={d.cycle}
-        change={(v) =>
-          commit((data) => {
-            data.cycle = v
-          })
-        }
-      />
-      <small>
-        Даты можно отметить в записи о коже. При отключении они останутся на устройстве до удаления.
-      </small>
-      <Toggle
-        label="Предлагать фото раз в неделю"
-        value={!!d.photoReminder}
-        change={(v) =>
-          commit((data) => {
-            data.photoReminder = v
-          })
-        }
-      />
-      {!!d.cycles.length && (
-        <button className="danger" onClick={() => show('cycle')}>
-          Удалить даты и сводки · {d.cycles.length}
-        </button>
-      )}
       <Row click={() => show('backup')}>
         <Archive />
         Копия и восстановление
       </Row>
+      {!!d.cycles.length && (
+        <button className="danger" onClick={() => show('cycle')}>
+          Удалить ранее сохранённые даты цикла
+        </button>
+      )}
       <OfflineStatus />
       <small>
         На iPhone открой сайт в Safari и выбери «Поделиться» → «На экран Домой». Храни копию отдельно.
@@ -252,8 +232,7 @@ export function Settings({ close, backup = false }: { close: () => void; backup?
         <Trash2 />
         Удалить все данные
       </button>
-      {panel === 'plan' && <Plan date={today} initial={0} close={back} />}
-      {panel === 'program' && <ProgramSheet date={today} close={back} />}
+
       {panel === 'backup' && <Backup close={back} />}
       {panel === 'cycle' && (
         <Sheet title="Удалить все даты цикла?" close={back}>
