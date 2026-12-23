@@ -1,0 +1,232 @@
+.daily-peony {
+  max-width: 54%;
+  border-radius: 22px;
+  color: #752744;
+}
+.daily-peony:active:not(:disabled) {
+  transform: none;
+}
+.dusk .daily-peony {
+  color: #ffeef6;
+}
+.bouquet-link {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 0.83rem;
+  font-weight: 650;
+  line-height: 1.4;
+  padding: 6px 7px 6px 10px;
+  border-radius: 20px;
+  background: #fff9f78c;
+  box-shadow: inset 0 0 0 1px #fff9;
+}
+.dusk .bouquet-link {
+  background: #ffecf217;
+  box-shadow: inset 0 0 0 1px #ffecf24a;
+}
+.peony-scene {
+  position: absolute;
+  right: -0.5%;
+  bottom: 65px;
+  width: 40%;
+  height: min(29vw, 134px);
+  transition: transform 220ms var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .daily-peony:active .peony-scene {
+    transform: scale(0.96);
+  }
+}
+.peony-scene:before,
+.peony-scene:after {
+  content: '';
+  position: absolute;
+  background: url('/petals.webp') 0 100% / 200% 200%;
+  width: 22%;
+  aspect-ratio: 1;
+  left: -9%;
+  bottom: -7%;
+  filter: drop-shadow(0 3px 1px #79314744);
+}
+.peony-scene:after {
+  left: auto;
+  right: -4%;
+  bottom: -14%;
+  width: 21%;
+  background-position: 100% 100%;
+  transform: scaleX(-1) rotate(10deg);
+}
+.peony-head {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(112%, 201px);
+  aspect-ratio: 1.42;
+}
+.peony-head::before,
+.peony-head::after {
+  content: '';
+  position: absolute;
+  inset: auto 5% -5% 5%;
+  height: 14%;
+  background: radial-gradient(ellipse, #71183ae0, transparent 70%);
+}
+.peony-head::after {
+  inset: -18% -2%;
+  height: auto;
+  z-index: -1;
+  background: radial-gradient(ellipse, #ffdab7b0, transparent 68%);
+  opacity: 0;
+  transition: opacity 720ms var(--ease);
+}
+.peony-head:has(.in-bloom:not(:first-child))::after {
+  opacity: 1;
+}
+.peony-head img {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  transform-origin: 50% 95%;
+  transform: scale(0.9);
+  opacity: 0;
+  transition:
+    transform 720ms var(--ease),
+    opacity 400ms ease;
+}
+.peony-head img:first-child {
+  height: 86%;
+}
+.peony-head img:nth-child(2) {
+  height: 90%;
+}
+.peony-head .in-bloom {
+  opacity: 1;
+  transform: none;
+}
+.bouquet-week > div,
+.bouquet-week > div button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  gap: 2px;
+}
+.bouquet-week small {
+  font-size: 0.78rem;
+  color: var(--wine);
+}
+.bouquet-art {
+  position: relative;
+  aspect-ratio: 1.5;
+  border-radius: 22px;
+  background: #ffe4e1 url('/vase.webp') center / cover no-repeat;
+  overflow: hidden;
+}
+.bouquet-art img {
+  position: absolute;
+  aspect-ratio: 1.42;
+  object-fit: contain;
+  translate: -50% -50%;
+  filter: drop-shadow(0 3px 3px #75143842);
+  transform-origin: center bottom;
+  animation: bloom-finish 480ms var(--ease);
+}
+.bouquet-art img:nth-child(even) {
+  scale: -1 1;
+  filter: brightness(1.09) saturate(0.85) drop-shadow(0 4px 3px #75143840);
+}
+.bouquet-art img:nth-child(3n) {
+  filter: brightness(0.96) hue-rotate(7deg) drop-shadow(0 4px 3px #75143840);
+}
+.sheet > .stack:has(.bouquet-art) {
+  gap: 12px;
+}
+.bouquet-week {
+  margin-top: -6px;
+}
+.bouquet-copy {
+  text-align: center;
+  text-wrap: balance;
+}
+.bouquet-copy h3 {
+  font:
+    500 1.4rem/1.3 Lora,
+    Georgia,
+    serif;
+  letter-spacing: -0.03em;
+}
+.bouquet-copy p {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 6px;
+}
+.bouquet-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.bouquet-days li {
+  padding: 8px 0;
+}
+.bouquet-days [aria-current] {
+  border-radius: 24px;
+  background: var(--tint);
+}
+.bouquet-days b {
+  display: block;
+  margin: 4px 0;
+  color: var(--ink);
+  font-size: 1rem;
+}
+.day-periods {
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  align-items: center;
+  height: 18px;
+  color: var(--wine);
+}
+.peony-thanks {
+  position: fixed;
+  inset: auto 12px calc(var(--nav-height) + 10px);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 7;
+}
+.peony-thanks span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff8f8;
+  background: #542840;
+  box-shadow: 0 5px 18px #3b233038;
+  border-radius: 32px;
+  padding: 8px 20px 8px 12px;
+  font-weight: 600;
+  font-size: 0.92rem;
+  animation:
+    arrive var(--motion) var(--ease),
+    fade var(--motion) 2760ms reverse forwards;
+}
+.peony-thanks img {
+  object-fit: contain;
+  animation: bloom-finish 720ms var(--ease);
+  transform-origin: bottom center;
+}
+@keyframes bloom-finish {
+  from {
+    transform: scale(0.9);
+    opacity: 0.25;
+  }
+}

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Check, CircleMinus, Play, Heart, ArrowRight } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Check, Minus, Play, Heart, ArrowRight, Clock3, Minimize2, Maximize2 } from 'lucide-react'
 import { Bottle } from './Bottle'
 import { Countdown } from './Catalog'
 import { Sheet, Toggle, useDiary } from './ui'
@@ -20,9 +20,19 @@ import {
 } from './model'
 import { CollectionSetup } from './Vanity'
 import { ProductEditor } from './ProductEditor'
+import { PeonyThanks } from './Peony'
 
 function timeFor(period: Period, d: ReturnType<typeof useDiary>['d']) {
   return period ? d.evening : (d.morning ?? '08:00')
+}
+
+function stepLabel(p: Product) {
+  return p.id === 'P12' ? 'Ретиналь' : p.id === 'P03' ? 'Ретинол' : label(p)
+}
+
+function stepCount(count: number) {
+  const noun = new Intl.PluralRules('ru').select(count)
+  return count + ' ' + (noun === 'one' ? 'шаг' : noun === 'few' ? 'шага' : 'шагов')
 }
 
 export function CareList({
@@ -43,6 +53,11 @@ export function CareList({
     [editor, edit] = useState<Product>(),
     [actual, showActual] = useState(false),
     [other, setOther] = useState('')
+  const stepInfo = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    // В длинной инструкции «Выполнено» может находиться ниже первого экрана.
+    stepInfo.current?.closest('dialog')?.scrollTo(0, 0)
+  }, [step])
   const marks = r.state.marks,
     mark = (id: string) => marks.find((m) => m.id === id),
     next = r.shown.find((id) => !mark(id))
@@ -64,6 +79,13 @@ export function CareList({
   }
   const ids = [...r.shown, ...r.extras.map((m) => m.id).filter((id) => !r.shown.includes(id))]
   const p = step && get(d, step)
+  const total = r.shown.length
+  const skipped = r.shown.filter((id) => mark(id)?.done === false).length
+  const progress = skipped
+    ? `Выполнено ${r.done} · Пропущено ${skipped}`
+    : r.done
+      ? `Выполнено ${r.done} из ${total}`
+      : stepCount(total)
   const current = currentProgram(d, today)
   if (future && current?.end && date > current.end)
     return (
@@ -73,63 +95,86 @@ export function CareList({
     )
   return (
     <section className={'card stack compact clean-care' + (r.finished ? ' complete' : '')}>
-      <div className="care-top">
-        <div>
-          <small>
-            {period ? 'Вечерний уход' : 'Утренний уход'} · {timeFor(period, d)}
-          </small>
+      {date === today && (
+        <PeonyThanks
+          complete={r.finished && r.actual.length > 0}
+          covered={!!step || actual || !!editor}
+        />
+      )}
+      {(changePeriod || r.finished) && (
+        <div className="care-top">
           <h2>
             {r.finished
-              ? 'Уход завершён'
-              : `${r.shown.length} ${r.shown.length === 1 ? 'шаг' : r.shown.length >= 2 && r.shown.length <= 4 ? 'шага' : 'шагов'}`}
+              ? r.actual.length
+                ? 'Уход завершён'
+                : 'Уход пропущен'
+              : period
+                ? r.state.short
+                  ? 'Короткий уход'
+                  : 'Вечерний уход'
+                : 'Утренний уход'}
           </h2>
+          {changePeriod && (
+            <time>
+              <Clock3 size={15} />
+              {timeFor(period, d)}
+            </time>
+          )}
         </div>
-        <span className="care-count" role="status">
-          {r.finished && r.done > 0 && <Heart size={16} fill="currentColor" />}
-          {r.done}/{r.shown.length}
-        </span>
-      </div>
-      <div className="ritual-track" aria-hidden="true">
-        {r.shown.map((id) => (
-          <i key={id} className={mark(id)?.done ? 'taken' : mark(id) ? 'skipped' : ''} />
-        ))}
-      </div>
-      {ids.map((id, i) => {
-        const product = get(d, id),
-          m = mark(id)
-        return (
-          <div className={'clean-step' + (m?.done ? ' done' : '')} key={id}>
-            <button
-              className="clean-step-info"
-              onClick={() => {
-                guide(false)
-                open(id)
-              }}
-            >
-              <Bottle p={product} />
-              <span>
-                <small>
-                  {i + 1}. {id === 'P12' ? 'Ретиналь' : id === 'P03' ? 'Ретинол' : label(product)}
-                  {id === 'P10' ? ' · При сухости' : ''}
-                  {active(product) ? ' · При SPF 30+' : ''}
-                </small>
-                <b>{product.name}</b>
-              </span>
-            </button>
-            {!future && (
-              <button
-                className="clean-check"
-                aria-label={(m?.done ? 'Отменить выполнение · ' : 'Отметить · ') + product.name}
-                aria-pressed={!!m?.done}
-                disabled={busy}
-                onClick={() => record(id, m?.done ? undefined : true)}
-              >
-                {m?.done ? <Check size={19} /> : m && !m.done ? <CircleMinus size={19} /> : null}
-              </button>
-            )}
+      )}
+      {total > 0 && (
+        <div className="care-progress" role="status">
+          <span>
+            {r.finished && r.done > 0 && <Heart size={15} fill="currentColor" />}
+            {progress}
+          </span>
+          <div className="ritual-track" aria-hidden="true">
+            {r.shown.map((id) => (
+              <i key={id} className={mark(id)?.done ? 'taken' : mark(id) ? 'skipped' : ''} />
+            ))}
           </div>
-        )
-      })}
+        </div>
+      )}
+      {ids.length > 0 && (
+        <ol className="care-steps" aria-label="Шаги ухода">
+          {ids.map((id, i) => {
+            const product = get(d, id),
+              m = mark(id)
+            return (
+              <li className="clean-step" key={id}>
+                <button
+                  className="clean-step-info"
+                  onClick={() => {
+                    guide(false)
+                    open(id)
+                  }}
+                >
+                  <Bottle p={product} />
+                  <span>
+                    <b>{stepLabel(product)}</b>
+                    <small>{product.name}</small>
+                    {active(product) && <span className="step-note">При SPF 30+</span>}
+                    {id === 'P10' && <span className="step-note">При сухости</span>}
+                    {i >= total && <span className="step-note">Вне плана</span>}
+                    {m?.done === false && <span className="step-note">Пропущено</span>}
+                  </span>
+                </button>
+                {!future && (
+                  <button
+                    className="clean-check"
+                    aria-label={(m?.done ? 'Отменить выполнение · ' : 'Отметить · ') + product.name}
+                    aria-pressed={!!m?.done}
+                    disabled={busy}
+                    onClick={() => record(id, m?.done ? undefined : true)}
+                  >
+                    {m?.done ? <Check size={19} /> : m && <Minus size={18} />}
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ol>
+      )}
       {!ids.length &&
         (date < today ? (
           <p>Записей нет.</p>
@@ -147,42 +192,47 @@ export function CareList({
         </button>
       )}
       {!future && next && (
-        <button
-          className="primary"
-          onClick={() => {
-            guide(true)
-            open(next)
-          }}
-        >
-          <Play size={18} />
-          {marks.length ? 'Продолжить уход' : 'Начать уход'}
-        </button>
-      )}
-      {date === today && period === 1 && (!r.finished || r.state.short) && (
-        <button
-          className="soft"
-          onClick={() =>
-            commit((data) => {
-              const s = routine(data, date, period).state
-              s.short = !s.short
-              ;(data.days[date] ??= {})[key(period)] = s
-            })
-          }
-        >
-          {r.state.short ? 'Вернуть полный уход' : 'Сократить уход'}
-        </button>
+        <div className="care-start">
+          <button
+            className="primary"
+            onClick={() => {
+              guide(true)
+              open(next)
+            }}
+          >
+            <Play size={17} fill="currentColor" />
+            {marks.length ? 'Продолжить уход' : 'Начать уход'}
+          </button>
+        </div>
       )}
       {date === today && period === 1 && (
-        <Toggle
-          label="Сегодня был макияж"
-          value={!!d.days[date]?.skin?.makeup}
-          change={(v) =>
-            commit((data) => {
-              const row = (data.days[date] ??= {})
-              ;(row.skin ??= {}).makeup = v
-            })
-          }
-        />
+        <div className="evening-options">
+          <Toggle
+            label="Был макияж"
+            value={!!d.days[date]?.skin?.makeup}
+            change={(v) =>
+              commit((data) => {
+                const row = (data.days[date] ??= {})
+                ;(row.skin ??= {}).makeup = v
+              })
+            }
+          />
+          {(!r.finished || r.state.short) && (
+            <button
+              className="link"
+              onClick={() =>
+                commit((data) => {
+                  const s = routine(data, date, period).state
+                  s.short = !s.short
+                  ;(data.days[date] ??= {})[key(period)] = s
+                })
+              }
+            >
+              {r.state.short ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
+              {r.state.short ? 'Вернуть полный уход' : 'Сократить уход'}
+            </button>
+          )}
+        </div>
       )}
       {!period && date === today && !r.shown.some((id) => get(d, id).kind === 10) && (
         <button className="hint" onClick={() => edit({ ...blank(crypto.randomUUID()), kind: 10 })}>
@@ -240,15 +290,20 @@ export function CareList({
       )}
       {p && (
         <Sheet
-          title={label(p)}
+          title={stepLabel(p)}
           close={() => {
             open(undefined)
             guide(false)
           }}
         >
-          <div className="showcase">
+          <div ref={stepInfo} className="showcase step-showcase" aria-live="polite" aria-atomic="true">
             <Bottle p={p} />
-            <b>{p.name}</b>
+            <div>
+              <small>
+                {r.shown.includes(p.id) ? `Шаг ${r.shown.indexOf(p.id) + 1} из ${total}` : 'Вне плана'}
+              </small>
+              <b>{p.name}</b>
+            </div>
           </div>
           <p>{directions(p) || 'Применяй по инструкции упаковки.'}</p>
           {active(p) && (
@@ -269,11 +324,11 @@ export function CareList({
           {!future && (
             <>
               <button
-                className="primary"
+                className="primary step-apply"
                 disabled={busy}
                 onClick={() => record(p.id, mark(p.id)?.done ? undefined : true)}
               >
-                {mark(p.id)?.done ? 'Отменить выполнение' : 'Выполнено'}
+                <Check size={19} /> {mark(p.id)?.done ? 'Отменить выполнение' : 'Выполнено'}
               </button>
               <button
                 className="soft"

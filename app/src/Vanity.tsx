@@ -251,7 +251,7 @@ export function SimpleCatalog() {
               name="product-search"
               type="search"
               autoComplete="off"
-              placeholder="Название или тип"
+              placeholder="Название или тип…"
               value={query}
               onChange={(e) => search(e.target.value)}
             />

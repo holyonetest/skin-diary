@@ -56,11 +56,32 @@
   position: relative;
 }
 .pouch {
+  position: relative;
   display: flex;
   width: 100%;
   height: 145px;
   margin: 0 auto;
   overflow: hidden;
+  background: radial-gradient(ellipse 42% 10% at 50% 91%, #ac4c6638, transparent);
+}
+.pouch:before,
+.pouch:after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  width: 43px;
+  aspect-ratio: 1;
+  left: max(0px, 50% - 143px);
+  z-index: 1;
+  background: url('/petals.webp') 0 100% / 200% 200%;
+  filter: drop-shadow(0 3px 2px #8b405533);
+}
+.pouch:after {
+  width: 34px;
+  bottom: 3px;
+  left: min(calc(100% - 36px), 50% + 83px);
+  background-position: 100% 100%;
+  transform: scaleX(-1) rotate(7deg);
 }
 .pouch-stage {
   position: relative;
@@ -152,6 +173,7 @@
 }
 .catalog-bulk small {
   font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 .catalog-bulk button {
   font-size: 0.83rem;
@@ -211,8 +233,8 @@
   padding: 0 10px;
 }
 .simple-filters button[aria-pressed='true'] {
-  color: var(--wine);
-  background: #f8e0e8;
+  color: white;
+  background: var(--wine);
 }
 .product-grid {
   display: grid;

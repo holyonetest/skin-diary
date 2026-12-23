@@ -12,6 +12,9 @@ export function shift(key: string, n: number) {
   d.setDate(d.getDate() + n)
   return local(d)
 }
+export function weekStart(date: string) {
+  return shift(date, -((dateOf(date).getDay() + 6) % 7))
+}
 export const gap = (a: string, b: string) => Math.round((+dateOf(b) - +dateOf(a)) / 86400000)
 export const display = (
   key: string,

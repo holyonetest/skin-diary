@@ -3,34 +3,45 @@
   background: transparent;
   gap: 12px;
 }
-.care-top small {
-  font-weight: 550;
-  margin-bottom: 3px;
-}
 .care-top h2 {
-  font-size: 1.55rem;
+  font-size: clamp(1.34rem, 6.4vw, 1.65rem);
 }
-.care-count {
+.care-top time,
+.care-progress,
+.care-progress > span {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 13px;
-  background: var(--tint);
-  border-radius: 24px;
-  color: var(--wine);
-  font-weight: 700;
-  font-size: 0.86rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.care-progress {
+  gap: 12px;
+}
+.care-top + .care-progress {
+  margin-top: -6px;
+}
+.care-top time {
+  white-space: nowrap;
+}
+.care-top h2,
+.clean-step-info small,
+.step-showcase b,
+.setup-line b {
+  text-wrap: balance;
+}
 .ritual-track {
+  flex: 1;
   display: flex;
   gap: 5px;
-  margin: 0 0 3px;
+  min-width: 46px;
 }
 .ritual-track i {
-  height: 4px;
+  height: 5px;
   flex: 1;
-  background: #f0dde3;
+  background: #edd9df;
   position: relative;
   overflow: hidden;
   border-radius: 4px;
@@ -39,7 +50,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--wine);
+  background: var(--period-color, var(--wine));
   transform: translateX(-101%);
   transition: transform 0.28s var(--ease);
 }
@@ -48,27 +59,70 @@
 }
 .ritual-track .skipped:after {
   transform: none;
-  background: #bd9ba8;
+  background: repeating-linear-gradient(120deg, #ac8796 0 3px, transparent 3px 6px);
+}
+.care-steps {
+  background: white;
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  padding: 2px 10px 2px 12px;
 }
 .clean-step {
+  --product-width: 62px;
   display: flex;
   align-items: center;
-  gap: 5px;
-  border-radius: 20px;
-  box-shadow: var(--shadow);
-  background: #fff;
-  padding: 11px 10px 11px 11px;
+  gap: 6px;
+  position: relative;
+  padding: calc(6px + var(--space) / 2) 0;
+}
+.clean-step + .clean-step:before {
+  content: '';
+  position: absolute;
+  inset: 0 7px auto calc(var(--product-width) + 13px);
+  height: 1px;
+  background: #f3e7ea;
 }
 .clean-step-info {
   flex: 1;
   display: grid;
-  grid-template-columns: 66px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: var(--product-width) minmax(0, 1fr);
+  gap: 13px;
   text-align: left;
   justify-content: stretch;
-  min-height: 72px;
+  min-height: 58px;
 }
-.clean-step-info b,
+.clean-step-info .packshot,
+.clean-step-info .bottle {
+  width: 100%;
+  height: calc(58px + var(--space) * 0.75);
+}
+.clean-step-info .packshot img,
+.setup-line .packshot img,
+.step-showcase .packshot img {
+  padding: 0;
+}
+.clean-step-info b {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 730;
+  margin-bottom: 3px;
+  letter-spacing: -0.02em;
+}
+.clean-step-info small {
+  font-size: 0.82rem;
+  line-height: 1.35;
+  font-weight: 550;
+}
+.step-note {
+  display: inline-block;
+  color: var(--wine);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.step-note + .step-note {
+  margin-left: 8px;
+}
 .setup-line b,
 .product-visit b {
   display: block;
@@ -76,7 +130,6 @@
   line-height: 1.35;
   font-weight: 700;
 }
-.clean-step-info small,
 .setup-line small {
   margin-bottom: 4px;
   font-size: 0.765rem;
@@ -94,15 +147,15 @@
   content: '';
   position: absolute;
   inset: 6px;
-  border: 1.5px solid #b68b9c;
+  border: 1.5px solid #a97a8c;
   border-radius: 50%;
   transition:
     background-color 0.18s,
     border-color 0.18s;
 }
 .clean-check[aria-pressed='true']:before {
-  background: var(--wine);
-  border-color: var(--wine);
+  background: var(--period-color, var(--wine));
+  border-color: var(--period-color, var(--wine));
 }
 .clean-check svg {
   position: relative;
@@ -112,10 +165,8 @@
   color: #fff;
   animation: tick 0.27s var(--ease);
 }
-.clean-step.done .clean-step-info {
-  opacity: 0.79;
-}
-.complete .care-count svg {
+.complete .care-progress svg {
+  color: var(--wine);
   animation: tick 0.4s var(--ease);
 }
 @keyframes tick {
@@ -127,9 +178,77 @@
     transform: scale(1.13);
   }
 }
-.clean-care > .primary {
+.simple-today .care-start {
+  position: sticky;
+  bottom: var(--nav-height);
+  z-index: 2;
+  background: linear-gradient(transparent, var(--paper) 14px);
+  margin: -12px calc(-1 * var(--gutter));
+  padding: calc(10px + var(--space) / 2) var(--gutter) calc(8px + var(--space) / 2);
+}
+.simple-today .clean-step button {
+  scroll-margin-bottom: max(72px, 4.5rem);
+}
+.care-start .primary {
+  width: 100%;
   border-radius: 99px;
-  margin-top: 5px;
+  background: var(--period-color, var(--wine));
+}
+.step-showcase {
+  position: relative;
+  background: #fff;
+  border-radius: 22px;
+  padding: 12px;
+  box-shadow: var(--shadow);
+}
+.step-showcase .packshot,
+.step-showcase .bottle {
+  height: 118px;
+  border-radius: 16px;
+}
+.step-showcase small {
+  color: var(--wine);
+  font-weight: 700;
+}
+.step-apply {
+  background: var(--period-color, var(--wine));
+}
+.step-apply + .soft {
+  background: transparent;
+  margin-top: -8px;
+}
+.step-apply + .soft + button {
+  color: var(--muted);
+  font-size: 0.86rem;
+  margin-top: -12px;
+}
+.evening-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 10px;
+  margin-top: -3px;
+}
+.evening-options .toggle:only-child {
+  margin: auto;
+}
+.evening-options .toggle,
+.evening-options .link {
+  font-size: 0.84rem;
+  gap: 7px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .clean-step-info:hover b {
+    color: var(--wine);
+  }
+  .clean-check[aria-pressed='false']:hover:before {
+    background: var(--tint);
+    border-color: var(--wine);
+  }
+  .care-start .primary:hover {
+    background: #792545;
+  }
 }
 .clean-care > .soft {
   border-radius: 99px;
@@ -137,15 +256,12 @@
 .clean-care > .link {
   align-self: center;
 }
-.clean-care > .toggle {
-  justify-content: center;
-}
 .clean-care > details {
   font-size: 0.89rem;
 }
 .simple-schedule {
-  gap: 16px;
-  margin-top: 12px;
+  gap: 14px;
+  margin-top: 8px;
 }
 .simple-schedule > .card:first-child {
   padding: 10px 6px 12px;
@@ -171,8 +287,8 @@
 }
 .week-grid button {
   flex-direction: column;
-  gap: 6px;
-  padding: 9px 0;
+  gap: 4px;
+  padding: 8px 0;
   border-radius: 28px;
   min-height: 78px;
   font-variant-numeric: tabular-nums;
@@ -186,23 +302,16 @@
   color: white;
 }
 .week-grid small {
-  font-size: 0.78rem;
+  font-size: min(0.78rem, 5vw);
 }
-.week-dots {
-  display: flex;
-  gap: 4px;
+.week-grid [aria-current]:not([aria-pressed='true']) {
+  box-shadow: inset 0 0 0 1px var(--wine);
 }
-.week-dots i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #dfc4ce;
+.week-grid [aria-pressed='true'] .day-periods {
+  color: white;
 }
-.week-dots .completed {
-  background: var(--wine);
-}
-[aria-pressed='true'] .week-dots .completed {
-  background: white;
+.week-grid b {
+  font-size: min(1.075rem, 6.3vw);
 }
 .week-procedures,
 .queue-list {
@@ -229,8 +338,10 @@
   height: 52px;
 }
 .day-caption h2 {
-  text-transform: capitalize;
   font-size: 1.38rem;
+}
+.day-caption h2:first-letter {
+  text-transform: uppercase;
 }
 .day-caption small {
   text-align: right;
@@ -239,7 +350,10 @@
 .simple-periods {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  background: #fff;
+  border-radius: 28px;
+  padding: 4px;
+  box-shadow: var(--shadow);
 }
 .simple-periods button {
   background: white;
@@ -248,21 +362,24 @@
   font-size: 0.86rem;
   gap: 4px;
 }
+@media (max-height: 480px) {
+  .simple-today .care-start {
+    position: static;
+  }
+}
 @media (max-width: 355px) {
   .clean-step-info {
-    grid-template-columns: 49px minmax(0, 1fr);
     gap: 8px;
   }
-  .clean-step-info .packshot,
-  .clean-step-info .bottle {
-    width: 49px;
-    height: 62px;
+  .care-steps {
+    padding-inline: 9px 5px;
   }
   .clean-step-info b {
-    font-size: 0.85rem;
+    font-size: 0.93rem;
   }
   .clean-step {
-    padding: 9px 5px 9px 9px;
+    --product-width: 51px;
+    gap: 4px;
   }
   .simple-periods button {
     font-size: 0.76rem;

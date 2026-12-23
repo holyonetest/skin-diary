@@ -16,12 +16,14 @@ import { Context, PeriodSwitch, useDiary, type Commit } from './ui'
 import { Settings } from './Settings'
 import { CollectionSetup, SimpleCatalog } from './Vanity'
 import { SimpleToday } from './SimpleCare'
+import { DailyPeony } from './Peony'
 import { SimpleSchedule } from './Schedule'
 import { adaptiveEnd, migrateAdaptive, syncAdaptive } from './adaptive'
 import './styles.css'
 import './bloom.css'
 import './simple.css'
 import './vanity.css'
+import './peony.css'
 
 const tabs = ['Сегодня', 'Расписание', 'Косметичка']
 const icons = [House, CalendarDays, ShoppingBag]
@@ -211,7 +213,7 @@ function App() {
     const size = new ResizeObserver(() =>
       document.documentElement.style.setProperty('--nav-height', nav.offsetHeight + 'px'),
     )
-    size.observe(nav)
+    size.observe(nav, { box: 'border-box' })
     return () => size.disconnect()
   }, [loaded, cover])
   useEffect(() => {
@@ -274,8 +276,18 @@ function App() {
             {tab === 0 ? (
               <header className="greeting">
                 <div className="sky" aria-hidden="true">
-                  <img src={import.meta.env.BASE_URL + 'dawn.webp'} alt="" />
-                  <img src={import.meta.env.BASE_URL + 'dusk.webp'} alt="" />
+                  <img
+                    src={import.meta.env.BASE_URL + 'peony-morning.webp'}
+                    width="1402"
+                    height="559"
+                    alt=""
+                  />
+                  <img
+                    src={import.meta.env.BASE_URL + 'peony-evening.webp'}
+                    width="1402"
+                    height="559"
+                    alt=""
+                  />
                 </div>
                 <div className="headline">
                   <button className="date-link" onClick={() => openDay(today, period)}>
@@ -292,6 +304,7 @@ function App() {
                     <Heart size={20} aria-hidden="true" />
                   </em>
                 </h1>
+                <DailyPeony key={today} />
                 <PeriodSwitch period={period} set={switchTo} />
               </header>
             ) : (

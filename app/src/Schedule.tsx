@@ -2,9 +2,20 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react'
 import { Bottle } from './Bottle'
 import { useDiary } from './ui'
-import { base, currentProgram, display, get, routine, shift, type Period, type Product } from './model'
+import {
+  base,
+  currentProgram,
+  display,
+  get,
+  routine,
+  shift,
+  weekStart,
+  type Period,
+  type Product,
+} from './model'
 import { blockReason } from './adaptive'
 import { CareList } from './SimpleCare'
+import { DayPeriods } from './Peony'
 import { CollectionSetup, ProductVisit } from './Vanity'
 import { ProductEditor } from './ProductEditor'
 
@@ -12,7 +23,7 @@ function timeFor(period: Period, d: ReturnType<typeof useDiary>['d']) {
   return period ? d.evening : (d.morning ?? '08:00')
 }
 function dayLabel(date: string) {
-  return display(date, { weekday: 'short', day: 'numeric', month: 'short' })
+  return display(date, { weekday: 'short', day: 'numeric', month: 'long' })
 }
 
 export function SimpleSchedule({
@@ -28,7 +39,7 @@ export function SimpleSchedule({
     [item, open] = useState<Product>(),
     [setup, showSetup] = useState(false)
   const program = currentProgram(d, today),
-    start = shift(date, -((new Date(date + 'T12:00:00').getDay() + 6) % 7))
+    start = weekStart(date)
   const dates = Array.from({ length: 7 }, (_, i) => shift(start, i))
   const blocked = program
     ? d.products.filter(
@@ -74,14 +85,15 @@ export function SimpleSchedule({
         </div>
         <div className="week-grid">
           {dates.map((day) => (
-            <button key={day} aria-pressed={day === date} onClick={() => setDate(day)}>
+            <button
+              key={day}
+              aria-pressed={day === date}
+              aria-current={day === today ? 'date' : undefined}
+              onClick={() => setDate(day)}
+            >
               <small>{display(day, { weekday: 'short' })}</small>
               <b>{Number(day.slice(-2))}</b>
-              <span className="week-dots">
-                {[0, 1].map((p) => (
-                  <i key={p} className={routine(d, day, p as Period).done ? 'completed' : ''} />
-                ))}
-              </span>
+              <DayPeriods date={day} />
             </button>
           ))}
         </div>
