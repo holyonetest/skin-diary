@@ -250,6 +250,7 @@ export const schema = z.preprocess(
     started: z.boolean(),
     evening: time,
     morning: time.optional(),
+    careResumedOn: day.optional(),
     reminder: time.optional(),
     pause: z.boolean(),
     photoReminder: z.boolean().optional(),
@@ -332,14 +333,24 @@ export const warning =
   'При сильном или стойком раздражении, глубоких болезненных элементах, новых рубцах или стойких изменениях обратись к дерматологу.'
 export function latestFeel(d: Diary, date: string) {
   const latest = Object.keys(d.days)
-    .filter((x) => x <= date && d.days[x].skin?.feel?.length)
+    .filter(
+      (x) =>
+        x <= date &&
+        (!d.careResumedOn || d.careResumedOn > date || x > d.careResumedOn) &&
+        d.days[x].skin?.feel?.length,
+    )
     .sort()
     .at(-1)
   return latest ? d.days[latest].skin : undefined
 }
 export function adaptationPaused(d: Diary, date: string) {
   const latest = Object.keys(d.days)
-    .filter((x) => x <= date && d.days[x].skin?.feel?.length)
+    .filter(
+      (x) =>
+        x <= date &&
+        (!d.careResumedOn || d.careResumedOn > date || x > d.careResumedOn) &&
+        d.days[x].skin?.feel?.length,
+    )
     .sort()
     .at(-1)
   const feel = latest ? d.days[latest].skin?.feel : undefined
@@ -347,7 +358,12 @@ export function adaptationPaused(d: Diary, date: string) {
   const negative = d.programs
     .flatMap((p) => p.introductions ?? [])
     .flatMap((i) => i.feedback ?? [])
-    .filter((f) => f.result === 'discomfort' && f.date <= date)
+    .filter(
+      (f) =>
+        f.result === 'discomfort' &&
+        f.date <= date &&
+        (!d.careResumedOn || d.careResumedOn > date || f.date > d.careResumedOn),
+    )
     .map((f) => f.date)
     .sort()
     .at(-1)
@@ -617,6 +633,7 @@ export function routine(d: Diary, date: string, period: Period) {
     : undefined
   const liveProgram = currentProgram(d, date)
   const history = date < local()
+  const governing = !history && liveProgram?.mode === 'adaptive' ? liveProgram : program
   const marks = saved?.marks ?? []
   const actual = marks.filter((m) => m.done).map((m) => get(d, m.id))
   const raw = [...(saved?.plan ?? plan?.ids ?? (history ? [] : ['wash', 'cream']))]
@@ -655,7 +672,7 @@ export function routine(d: Diary, date: string, period: Period) {
   for (const id of raw) {
     const p = get(d, id)
     const intro =
-      program?.mode === 'adaptive' ? undefined : program?.introductions?.find((i) => i.id === id)
+      governing?.mode === 'adaptive' ? undefined : program?.introductions?.find((i) => i.id === id)
     if (intro && (!intro.approved || intro.approved > date) && !marks.some((m) => m.id === id)) {
       const restriction = reason(d, date, period, p, seen)
       if (!restriction && intro.version === p.version && intro.kind === p.kind) pending.push(id)
@@ -682,41 +699,42 @@ export function routine(d: Diary, date: string, period: Period) {
       (intro && introductionNeedsReview(d, intro, date)
         ? 'После недавнего применения записан дискомфорт. Уточни переносимость в карточке знакомства.'
         : '') ||
-      (program?.mode === 'rotation' && p.id === 'P10' && !row?.skin?.feel?.includes(1)
+      (governing?.mode === 'rotation' && p.id === 'P10' && !row?.skin?.feel?.includes(1)
         ? 'Локальный бальзам доступен при записанной сухости.'
         : '') ||
-      (program?.mode === 'rotation' && ['P09', 'P17'].includes(p.id) && !p.seconds
+      (governing?.mode === 'rotation' && ['P09', 'P17'].includes(p.id) && !p.seconds
         ? 'Укажи длительность по инструкции в карточке средства.'
         : '') ||
-      (program && ((active(p) && program.mode !== 'adaptive' && !selectedActive(program, p)) || changed)
-        ? program.mode === 'adaptive'
+      (governing &&
+      ((active(p) && governing.mode !== 'adaptive' && !selectedActive(governing, p)) || changed)
+        ? governing.mode === 'adaptive'
           ? 'Сведения о средстве изменились. Новый шаг будет учтён в следующих периодах.'
           : 'Сведения или роль средства требуют повторного подтверждения. Пересобери программу.'
         : '') ||
-      (program &&
+      (governing &&
       active(p) &&
-      ((program.mode !== 'adaptive' && !program.activeChoice?.ready && !intro?.approved) ||
-        (program.mode === 'adaptive' &&
-          !program.familiar.some((code) => {
+      ((governing.mode !== 'adaptive' && !governing.activeChoice?.ready && !intro?.approved) ||
+        (governing.mode === 'adaptive' &&
+          !governing.familiar.some((code) => {
             const spf = get(d, code)
             return (
               spf.kind === 10 &&
               !active(spf) &&
-              program.available.includes(code) &&
-              program.familiarVersions?.[code] === spf.version &&
+              governing.available.includes(code) &&
+              governing.familiarVersions?.[code] === spf.version &&
               !reason(d, date, 0, spf, [])
             )
           })) ||
         Object.entries(d.days).some(
           ([day, row]) =>
             (day < date &&
-              gap(day, date) < (program.mode === 'adaptive' ? 7 : 3) &&
+              gap(day, date) < (governing.mode === 'adaptive' ? 7 : 3) &&
               [row.am, row.pm].some((s) => s?.marks.some((m) => m.done && active(get(d, m.id))))) ||
-            (program.mode === 'adaptive' &&
+            (governing.mode === 'adaptive' &&
               day === date &&
               row[period ? 'am' : 'pm']?.marks.some((m) => m.done && active(get(d, m.id)))),
         ))
-        ? program.mode === 'adaptive'
+        ? governing.mode === 'adaptive'
           ? 'Активный вечер отложен: нужна солнцезащита и интервал после предыдущего актива.'
           : 'Активный вечер отложен: требуется подтверждение или восстановительный промежуток после предыдущего актива.'
         : '') ||

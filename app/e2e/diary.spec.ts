@@ -46,7 +46,7 @@ test('автоматический уход без знакомства, про�
   await expect(page.getByRole('heading', { name: 'Уход завершён' })).toBeVisible()
 })
 
-test('три экрана, поиск, новое средство и реакция кожи', async ({ page }) => {
+test('три экрана, поиск и новое средство без проверки переносимости', async ({ page }) => {
   await setup(page)
   await expect(page.getByRole('navigation').getByRole('button')).toHaveCount(3)
   await button(page, 'Косметичка').click()
@@ -76,18 +76,9 @@ test('три экрана, поиск, новое средство и реакц
   await expect(
     page.locator('.clean-step').filter({ hasText: 'Retinal Shot Tightening Dual Cream' }),
   ).toBeVisible()
-  await page.getByRole('button', { name: /Как чувствует себя кожа/ }).click()
-  await button(page, 'Жжение').click()
-  await expect(page.getByText(/Дополнительные средства на паузе/)).toBeVisible()
   await expect(
-    page.locator('.clean-step').filter({ hasText: 'Retinal Shot Tightening Dual Cream' }),
+    page.getByText(/Как чувствует себя кожа|Проверка переносимости|Следующее знакомство/i),
   ).toHaveCount(0)
-  await page.getByRole('button', { name: /Как чувствует себя кожа/ }).click()
-  await button(page, 'Комфортно').click()
-  await expect(page.getByText(/Дополнительные средства на паузе/)).toHaveCount(0)
-  await expect(
-    page.locator('.clean-step').filter({ hasText: 'Retinal Shot Tightening Dual Cream' }),
-  ).toBeVisible()
 })
 
 test('косметичка добавляет всю коллекцию и отдельные средства одним нажатием', async ({ page }) => {
@@ -97,10 +88,10 @@ test('косметичка добавляет всю коллекцию и от�
   await expect(page.getByText('17 в программе', { exact: true })).toBeVisible()
   const epii = page.locator('.catalog-product').filter({ hasText: 'epii' })
   const toner = page.locator('.catalog-product').filter({ hasText: 'By Wishtrend' })
-  await epii.getByRole('button', { name: /Убрать из ухода/ }).click()
+  await epii.getByText(/epii/).click()
   await toner.getByRole('button', { name: /Убрать из ухода/ }).click()
   await expect(page.getByText('15 в программе', { exact: true })).toBeVisible()
-  await epii.getByRole('button', { name: /Добавить в уход/ }).click()
+  await epii.getByText(/epii/).click()
   await expect(page.getByText('16 в программе', { exact: true })).toBeVisible()
   await button(page, 'Добавить все (1)').click()
   await expect(page.getByText('17 в программе', { exact: true })).toBeVisible()

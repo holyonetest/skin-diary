@@ -224,6 +224,7 @@ export function Settings({ close, backup = false }: { close: () => void; backup?
         </button>
       )}
       <OfflineStatus />
+      <small>Версия 2.0.1</small>
       <small>
         На iPhone открой сайт в Safari и выбери «Поделиться» → «На экран Домой». Храни копию отдельно.
         Данные могут исчезнуть при очистке браузера или нехватке места.

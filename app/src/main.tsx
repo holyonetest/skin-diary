@@ -25,6 +25,24 @@ function App() {
   const pending = useRef(false),
     current = useRef<Diary>(undefined)
   useEffect(() => {
+    let updateWaiting = false
+    const sw = navigator.serviceWorker
+    const hadController = !!sw?.controller
+    const refreshIfSafe = () => {
+      if (
+        updateWaiting &&
+        current.current &&
+        !pending.current &&
+        !document.querySelector('dialog[open], [aria-busy="true"]')
+      )
+        location.reload()
+    }
+    const updated = () => {
+      if (hadController) {
+        updateWaiting = true
+        refreshIfSafe()
+      }
+    }
     read()
       .then(async (data) => {
         const date = local()
@@ -46,6 +64,7 @@ function App() {
       )
     const update = () => {
       if (!document.querySelector('dialog[open]')) tick(new Date())
+      refreshIfSafe()
     }
     const timer = setInterval(update, 15000)
     document.addEventListener('visibilitychange', update)
@@ -56,10 +75,12 @@ function App() {
           .then(() => navigator.serviceWorker.ready)
           .catch(() => notice(true))
       else notice(true)
+      sw?.addEventListener('controllerchange', updated)
     }
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', update)
+      sw?.removeEventListener('controllerchange', updated)
     }
   }, [])
   const today = local(now),

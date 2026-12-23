@@ -114,9 +114,10 @@ test('ретиноиды и отшелушивание планируются а
   d.days[shift(today, 1)] = { skin: { feel: [5] } }
   syncAdaptive(d, shift(today, 1))
   assert.ok(!routine(d, shift(today, 7), 1).shown.some((id) => active(get(d, id))))
-  d.days[shift(today, 2)] = { skin: { feel: [0] } }
+  d.careResumedOn = shift(today, 2)
   syncAdaptive(d, shift(today, 2))
   assert.ok(routine(d, shift(today, 7), 1).shown.includes('P18'))
+  assert.deepEqual(d.days[shift(today, 1)].skin.feel, [5])
   validate(schema.parse(d), {})
 })
 
@@ -194,4 +195,29 @@ test('массовое добавление 30 средств и быстрое 
   const restored = await unpack(await pack(d, 'Тестовый пароль', false, false), 'Тестовый пароль')
   assert.deepEqual(restored.diary.programs.at(-1), d.programs.at(-1))
   validate(schema.parse(restored.diary), {})
+})
+
+test('старый начатый уход не требует повторной проверки новинки после обновления', () => {
+  const d = initial()
+  const start = shift(today, -10)
+  const draft = {
+    ...defaultDraft(d, start),
+    available: ['P01', 'P05', 'P08'],
+    familiar: ['P01', 'P05'],
+    mode: 'rotation',
+  }
+  const old = applyProgram(d, draft, start)
+  const intro = old.introductions.find((i) => i.id === 'P08')
+  assert.equal(intro.first, today)
+  const previous = routine(d, today, 1)
+  assert.ok(previous.pending.includes('P08'))
+  changeMark(previous.state, 'P01', true)
+  d.days[today] = { pm: previous.state }
+  assert.ok(migrateAdaptive(d, today))
+  const migrated = routine(d, today, 1)
+  assert.ok(migrated.shown.includes('P08'))
+  assert.equal(migrated.pending.length, 0)
+  assert.ok(migrated.state.marks.some((m) => m.id === 'P01' && m.done))
+  assert.ok(old.introductions.some((i) => i.id === 'P08' && !i.approved))
+  validate(schema.parse(d), {})
 })

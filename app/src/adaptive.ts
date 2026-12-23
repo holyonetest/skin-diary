@@ -68,8 +68,7 @@ const hasRole = (d: Diary, program: Program, date: string, kind: number) =>
 export function blockReason(d: Diary, program: Program, p: Product, date: string) {
   const blocked = basicReason(program, p, date)
   if (blocked) return blocked
-  if (p.id === 'P10' && !d.days[date]?.skin?.feel?.includes(1))
-    return 'Локальное нанесение при отмеченной сухости.'
+  if (p.id === 'P10' && !d.days[date]?.skin?.feel?.includes(1)) return 'Локальное нанесение при сухости.'
   if (active(p)) {
     if (p.kind === 10 || p.kind === 0) return 'Уточни роль: активу нужен отдельный вечерний шаг.'
     if (!hasRole(d, program, date, 10)) return 'Нужна солнцезащита (SPF).'
@@ -282,9 +281,11 @@ export function syncAdaptive(d: Diary, date: string) {
         if (first) {
           add(
             first,
-            special(first)
-              ? 'Отдельная процедура по инструкции упаковки.'
-              : 'Чередование по назначению и последним применениям.',
+            first.id === 'P10'
+              ? 'Только при сухости. Если сухости нет, пропусти этот шаг.'
+              : special(first)
+                ? 'Отдельная процедура по инструкции упаковки.'
+                : 'Чередование по назначению и последним применениям.',
           )
           // Unknown combinations of custom formulas remain separate when their ingredient list is missing.
           if (!special(first) && (!custom(first) || !!first.inci.trim())) {
@@ -296,7 +297,12 @@ export function syncAdaptive(d: Diary, date: string) {
                 (!custom(p) || !!p.inci.trim()) &&
                 !reason(d, day, period, p, selected),
             )
-            add(second, 'Совместимый отдельный этап этого ухода.')
+            add(
+              second,
+              second?.id === 'P10'
+                ? 'Только при сухости. Если сухости нет, пропусти этот шаг.'
+                : 'Совместимый отдельный этап этого ухода.',
+            )
           }
         }
       }

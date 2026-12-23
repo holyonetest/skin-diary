@@ -377,3 +377,67 @@
     gap: 6px;
   }
 }
+.catalog-bulk .primary {
+  font-size: 0.875rem;
+  min-height: 44px;
+  padding-inline: 14px;
+}
+.catalog-choice {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+  justify-content: stretch;
+}
+.catalog-choice:only-child {
+  grid-column: 1/-1;
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+.catalog-indicator {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #b7849a;
+  color: var(--wine);
+  background: #fff;
+  flex: none;
+}
+.catalog-indicator.selected {
+  background: var(--wine);
+  color: white;
+  border-color: var(--wine);
+}
+.catalog-product .catalog-detail {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  background: #fff5f9;
+  border-radius: 50%;
+  color: var(--wine);
+  padding: 0;
+}
+@media (max-width: 350px) {
+  .catalog-choice {
+    grid-template-columns: 43px minmax(0, 1fr) 25px;
+    gap: 6px;
+  }
+  .catalog-choice:only-child {
+    grid-template-columns: 43px minmax(0, 1fr);
+  }
+  .catalog-choice .packshot,
+  .catalog-choice .bottle {
+    width: 43px;
+    height: 43px;
+  }
+  .catalog-indicator {
+    width: 25px;
+    height: 25px;
+  }
+}

@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleMinus,
+  Info,
   Moon,
   Plus,
   Search,
@@ -31,7 +32,6 @@ import {
   routine,
   saveProduct,
   shift,
-  symptoms,
   type Period,
   type Product,
 } from './model'
@@ -373,7 +373,11 @@ export function SimpleCatalog() {
       </div>
       <div className="catalog-bulk" aria-busy={Object.keys(pending).length > 0}>
         <small role="status">{d.products.filter(selected).length} в программе</small>
-        <button className="soft" disabled={!bulk.length} onClick={() => changeCollection(bulk, true)}>
+        <button
+          className={bulk.length ? 'primary' : 'soft'}
+          disabled={!bulk.length}
+          onClick={() => changeCollection(bulk, true)}
+        >
           {query || filter !== 'Все' ? 'Добавить найденные' : 'Добавить все'}
           {bulk.length ? ` (${bulk.length})` : ''}
         </button>
@@ -382,31 +386,52 @@ export function SimpleCatalog() {
         {products.map((p) => {
           const next = upcoming.get(p.id)
           const enabled = selected(p)
+          const selectable = canInclude(p, today)
+          const description =
+            selectable && !enabled
+              ? 'Добавить в уход'
+              : enabled && status(p) === 'Вне плана'
+                ? 'В программе'
+                : status(p)
+          const detail =
+            enabled && next
+              ? display(next.date)
+              : program && program.available.includes(p.id)
+                ? blockReason(d, program, p, today) || label(p)
+                : label(p)
           return (
             <div className="simple-product catalog-product" key={p.id}>
-              <button className="catalog-detail" onClick={() => open(p)}>
+              <button
+                className="catalog-choice"
+                aria-pressed={selectable ? enabled : undefined}
+                onClick={() => (selectable ? changeCollection([p.id], !enabled, true) : open(p))}
+              >
                 <Bottle p={p} />
                 <span>
                   <b>{p.name}</b>
                   <small>
-                    {status(p)} ·{' '}
-                    {enabled && next
-                      ? display(next.date)
-                      : program && program.available.includes(p.id)
-                        ? blockReason(d, program, p, today) || label(p)
-                        : label(p)}
+                    {description} · {detail}
                   </small>
                 </span>
+                {selectable && (
+                  <span
+                    className={'catalog-indicator' + (enabled ? ' selected' : '')}
+                    aria-hidden="true"
+                  >
+                    {enabled ? <Check size={18} /> : <Plus size={18} />}
+                  </span>
+                )}
+                {selectable && enabled && <span className="sr-only">Убрать из ухода</span>}
+                {!selectable && <span className="sr-only">О средстве</span>}
               </button>
-              {canInclude(p, today) && (
+              {selectable && (
                 <button
-                  className="catalog-select"
-                  aria-pressed={enabled}
-                  aria-label={`${enabled ? 'Убрать из ухода' : 'Добавить в уход'} · ${p.name}`}
-                  title={enabled ? 'Убрать из ухода' : 'Добавить в уход'}
-                  onClick={() => changeCollection([p.id], !enabled, true)}
+                  className="catalog-detail"
+                  aria-label={`О средстве · ${p.name}`}
+                  title="О средстве"
+                  onClick={() => open(p)}
                 >
-                  {enabled ? <Check size={20} /> : <Plus size={20} />}
+                  <Info size={20} />
                 </button>
               )}
             </div>
@@ -493,7 +518,7 @@ function CareList({ date, period }: { date: string; period: Period }) {
               <span>
                 <small>
                   {i + 1}. {label(product)}
-                  {r.explanations[id]?.startsWith('Первое применение') ? ' · Новинка' : ''}
+                  {id === 'P10' ? ' · При сухости' : ''}
                 </small>
                 <b>{product.name}</b>
               </span>
@@ -618,7 +643,13 @@ function CareList({ date, period }: { date: string; period: Period }) {
             <b>{p.name}</b>
           </div>
           <p>{p.instruction || 'Применяй по инструкции упаковки.'}</p>
-          <small>{r.explanations[p.id]}</small>
+          <small>
+            {/переносимост|знакомств|проверка подтвержден|повторного подтверждения/i.test(
+              r.explanations[p.id] ?? '',
+            )
+              ? 'Средство из сохранённого плана.'
+              : r.explanations[p.id]}
+          </small>
           {p.seconds > 0 && <Countdown key={p.id} seconds={p.seconds} />}{' '}
           {!future && (
             <>
@@ -656,55 +687,8 @@ function CareList({ date, period }: { date: string; period: Period }) {
   )
 }
 
-function SkinFeedback() {
-  const { d, today, commit } = useDiary()
-  const [show, set] = useState(false)
-  const feel = d.days[today]?.skin?.feel
-  return (
-    <section className="card stack compact feedback">
-      <button className="simple-row" onClick={() => set(!show)}>
-        <span>
-          <b>Как чувствует себя кожа?</b>
-          <small>
-            {feel?.map((i) => symptoms[i]).join(', ') || 'Отметка поможет скорректировать уход'}
-          </small>
-        </span>
-        <ChevronRight size={18} />
-      </button>
-      {show && (
-        <div className="simple-filters">
-          {[
-            [0, 'Комфортно'],
-            [1, 'Сухость'],
-            [3, 'Покраснение'],
-            [4, 'Зуд'],
-            [5, 'Жжение'],
-            [7, 'Шелушение'],
-            [6, 'Сильный дискомфорт'],
-          ].map(([n, name]) => (
-            <button
-              key={n}
-              aria-pressed={feel?.includes(Number(n)) ?? false}
-              onClick={async () => {
-                if (
-                  await commit((data) => {
-                    const row = (data.days[today] ??= {})
-                    ;(row.skin ??= {}).feel = [Number(n)]
-                  })
-                )
-                  set(false)
-              }}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
-  )
-}
 export function SimpleToday({ period }: { period: Period }) {
-  const { d, today } = useDiary(),
+  const { d, today, commit } = useDiary(),
     program = currentProgram(d, today)
   const [setup, set] = useState(false)
   if (!program)
@@ -721,11 +705,22 @@ export function SimpleToday({ period }: { period: Period }) {
   return (
     <div className="stack simple-today">
       <CareList date={today} period={period} />
-      <SkinFeedback />
       {adaptationPaused(d, today) && (
-        <p className="hint">
-          Дополнительные средства на паузе. При сильном или стойком раздражении обратись к дерматологу.
-        </p>
+        <section className="card stack compact">
+          <small>
+            Дополнительные средства на паузе. При сильном или стойком раздражении обратись к дерматологу.
+          </small>
+          <button
+            className="soft"
+            onClick={() =>
+              commit((data) => {
+                data.careResumedOn = today
+              })
+            }
+          >
+            Возобновить уход
+          </button>
+        </section>
       )}
     </div>
   )
